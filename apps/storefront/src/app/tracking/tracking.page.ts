@@ -273,6 +273,7 @@ export class TrackingPage implements OnInit, OnDestroy {
       subtotal: row['subtotal'] as number,
       deliveryFee: row['delivery_fee'] as number,
       discount: (row['discount'] as number) || 0,
+      tipAmount: (row['tip_amount'] as number) || 0,
       total: row['total'] as number,
       notes: '',
       placedAt: (row['placed_at'] as string) || '',

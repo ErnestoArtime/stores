@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 60;
@@ -17,14 +18,17 @@ async function checkRateLimit(ip: string): Promise<boolean> {
   }
 }
 
-function validateNotificationPayload(body: unknown): { valid: false; error: string } | { valid: true; data: NotificationPayload } {
-  const b = body as Record<string, unknown>;
-  if (!b.tenantId || typeof b.tenantId !== 'string') return { valid: false, error: 'tenantId requerido' };
-  if (!b.channel || !['whatsapp', 'email', 'push', 'telegram'].includes(b.channel as string)) return { valid: false, error: 'channel invalido' };
-  if (!b.eventKey || typeof b.eventKey !== 'string') return { valid: false, error: 'eventKey requerido' };
-  if (!b.recipient || typeof b.recipient !== 'string') return { valid: false, error: 'recipient requerido' };
-  return { valid: true, data: b as NotificationPayload };
-}
+const notificationPayloadSchema = z.object({
+  tenantId: z.string().min(1, 'tenantId requerido'),
+  channel: z.enum(['whatsapp', 'email', 'push', 'telegram'], {
+    errorMap: () => ({ message: 'channel invalido' }),
+  }),
+  eventKey: z.string().min(1, 'eventKey requerido'),
+  recipient: z.string().min(1, 'recipient requerido'),
+  variables: z.record(z.string(), z.string()).optional(),
+});
+
+type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
 type NotificationChannel = 'whatsapp' | 'email' | 'push' | 'telegram';
 
@@ -201,10 +205,10 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
   }
 
   const rawBody = await req.json();
-  const validation = validateNotificationPayload(rawBody);
-  if (!validation.valid) {
+  const validation = notificationPayloadSchema.safeParse(rawBody);
+  if (!validation.success) {
     return Response.json(
-      { error: validation.error },
+      { error: validation.error.errors[0]?.message || 'Solicitud invalida' },
       { status: 400, headers: corsHeaders }
     );
   }

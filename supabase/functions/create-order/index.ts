@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { z } from 'zod';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
@@ -18,23 +19,32 @@ async function checkRateLimit(ip: string): Promise<boolean> {
   }
 }
 
-function validateCreateOrderBody(body: unknown): { valid: false; error: string } | { valid: true; data: CreateOrderRequest } {
-  const b = body as Record<string, unknown>;
-  if (!b.tenant_id || typeof b.tenant_id !== 'string') return { valid: false, error: 'tenant_id requerido' };
-  if (!b.store_id || typeof b.store_id !== 'string') return { valid: false, error: 'store_id requerido' };
-  if (!b.customer_name || typeof b.customer_name !== 'string') return { valid: false, error: 'customer_name requerido' };
-  if (!b.customer_phone || typeof b.customer_phone !== 'string') return { valid: false, error: 'customer_phone requerido' };
-  if (!b.delivery_address || typeof b.delivery_address !== 'string') return { valid: false, error: 'delivery_address requerido' };
-  if (!Array.isArray(b.lines) || b.lines.length === 0) return { valid: false, error: 'lines debe ser un array no vacio' };
-  for (const line of b.lines) {
-    const l = line as Record<string, unknown>;
-    if (!l.productId || typeof l.productId !== 'string') return { valid: false, error: 'line.productId requerido' };
-    if (!l.name || typeof l.name !== 'string') return { valid: false, error: 'line.name requerido' };
-    if (typeof l.quantity !== 'number' || l.quantity <= 0) return { valid: false, error: 'line.quantity invalido' };
-    if (typeof l.unitPrice !== 'number' || l.unitPrice < 0) return { valid: false, error: 'line.unitPrice invalido' };
-  }
-  return { valid: true, data: b as unknown as CreateOrderRequest };
-}
+const createOrderSchema = z.object({
+  tenant_id: z.string().min(1, 'tenant_id requerido'),
+  store_id: z.string().min(1, 'store_id requerido'),
+  customer_name: z.string().min(1, 'customer_name requerido'),
+  customer_phone: z.string().min(1, 'customer_phone requerido'),
+  delivery_address: z.string().min(1, 'delivery_address requerido'),
+  delivery_zone: z.string().optional(),
+  delivery_window: z.string().optional(),
+  payment_method: z.string().min(1, 'payment_method requerido'),
+  subtotal: z.number({ invalid_type_error: 'subtotal invalido' }).min(0, 'subtotal invalido'),
+  delivery_fee: z.number({ invalid_type_error: 'delivery_fee invalido' }).min(0, 'delivery_fee invalido'),
+  discount: z.number().min(0, 'discount invalido').optional(),
+  tip_amount: z.number().min(0, 'tip_amount invalido').optional(),
+  total: z.number().min(0, 'total invalido').optional(),
+  lines: z.array(
+    z.object({
+      productId: z.string().min(1, 'line.productId requerido'),
+      name: z.string().min(1, 'line.name requerido'),
+      quantity: z.number({ invalid_type_error: 'line.quantity invalido' }).positive('line.quantity invalido'),
+      unitPrice: z.number({ invalid_type_error: 'line.unitPrice invalido' }).min(0, 'line.unitPrice invalido'),
+    })
+  ).min(1, 'lines debe ser un array no vacio'),
+  coupon_code: z.string().optional(),
+});
+
+export type CreateOrderRequest = z.infer<typeof createOrderSchema>;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -61,6 +71,7 @@ export interface CreateOrderRequest {
   subtotal: number;
   delivery_fee: number;
   discount?: number;
+  tip_amount?: number;
   total?: number;
   lines: { productId: string; name: string; quantity: number; unitPrice: number }[];
   coupon_code?: string;
@@ -94,10 +105,10 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
   }
 
   const rawBody = await req.json();
-  const validation = validateCreateOrderBody(rawBody);
-  if (!validation.valid) {
+  const validation = createOrderSchema.safeParse(rawBody);
+  if (!validation.success) {
     return new Response(
-      JSON.stringify({ error: validation.error }),
+      JSON.stringify({ error: validation.error.errors[0]?.message || 'Solicitud invalida' }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
@@ -114,6 +125,7 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
     subtotal,
     delivery_fee,
     discount,
+    tip_amount,
     lines,
     coupon_code,
   } = validation.data;
@@ -230,7 +242,8 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
     }
   }
 
-  const calculatedTotal = Math.max(subtotal + delivery_fee - discountAmount, 0);
+  const tipAmount = tip_amount || 0;
+  const calculatedTotal = Math.max(subtotal + delivery_fee + tipAmount - discountAmount, 0);
 
   // Generate order code
   const code = `ORD-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 5).toUpperCase()}`;
@@ -252,6 +265,7 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
       subtotal,
       delivery_fee,
       discount: discountAmount,
+      tip_amount: tipAmount,
       status: 'placed',
     })
     .select('id, code')
@@ -308,7 +322,8 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
       variables: {
         customer_name,
         code: order.code,
-        total: calculatedTotal.toFixed(2)
+        total: calculatedTotal.toFixed(2),
+        tip_amount: tipAmount.toFixed(2)
       }
     })
   }).catch(() => {

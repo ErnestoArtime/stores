@@ -246,6 +246,7 @@ export type Database = {
           subtotal: number;
           delivery_fee: number;
           discount: number;
+          tip_amount: number;
           total: number;
           delivery_zone: string | null;
           delivery_window: string | null;
@@ -267,6 +268,7 @@ export type Database = {
           subtotal: number;
           delivery_fee?: number;
           discount?: number;
+          tip_amount?: number;
           delivery_zone?: string | null;
           delivery_window?: string | null;
           assigned_courier_id?: string | null;

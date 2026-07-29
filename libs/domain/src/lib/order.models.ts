@@ -33,6 +33,7 @@ export interface Order {
   subtotal: number;
   deliveryFee: number;
   discount: number;
+  tipAmount: number;
   total: number;
   notes: string;
   placedAt: string;

@@ -331,10 +331,11 @@ Before considering backend work complete:
 - CRUD screens exist for the main admin areas, but writes need full Supabase-backed persistence coverage.
 - CSV import has preview, Storage upload UX and Edge Function scaffolding, but still needs live function testing.
 - Edge Function notification provider is a stub; no real WhatsApp/email/push provider connected.
+- Edge Functions now use Zod for input validation; Deno tests could not run in this environment (Deno not installed).
 - Supabase migrations have not been applied in this session.
-- No e2e tests yet; unit tests cover data-access only.
+- No e2e tests yet; unit tests cover data-access, auth and tenant.
 - No CI yet.
-- Onboarding is admin-only; public tenant self-registration and plan selection are pending.
+- Public tenant onboarding page `/start` added with OTP verification and plan selection.
 - i18n, PWA/Capacitor builds and push notifications are pending.
 
 ## Suggested Next Commit Scope

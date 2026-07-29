@@ -36,7 +36,7 @@ Llevar la plataforma a un estado productivo estable, con datos reales, tests, se
 | 2.1 | Persistir carrito en `localStorage` | ✅ Hecho | Sobrevive a recargas; tests unitarios pasan |
 | 2.2 | Sincronizar carrito con usuario autenticado | ✅ Hecho | `CartService` carga/guarda en tabla `carts` |
 | 2.3 | Soporte de cupones/promociones en checkout | ✅ Hecho | `create-order` aplica descuentos por cupón |
-| 2.4 | Selección de método de pago y propina | 🔄 En progreso | Método de pago configurable; propina pendiente |
+| 2.4 | Selección de método de pago y propina | ✅ Hecho | Campo de propina en checkout; total incluye propina |
 | 2.5 | Resumen de orden previo a confirmar | ✅ Hecho | Checkout muestra resumen con subtotal/envío/total |
 
 ### Fase 3: Tests de integración
@@ -62,18 +62,18 @@ Llevar la plataforma a un estado productivo estable, con datos reales, tests, se
 
 | # | Tarea | Estado | Notas |
 |---|-------|--------|-------|
-| 5.1 | Formulario público de registro de tenant | ⏳ Pendiente | Nombre, slug, plan, admin |
-| 5.2 | Selección de plan y límites | ⏳ Pendiente | starter/growth/enterprise |
+| 5.1 | Formulario público de registro de tenant | 🔄 En progreso | Página /start con flujo OTP y selección de plan |
+| 5.2 | Selección de plan y límites | 🔄 En progreso | Selector en /start y en onboarding admin |
 | 5.3 | Creación automática de tenant + staff owner | ✅ Hecho | RPC `create_new_tenant` |
-| 5.4 | Flujo de verificación de email | ⏳ Pendiente | Supabase Auth OTP |
+| 5.4 | Flujo de verificación de email | 🔄 En progreso | AuthService.verifyOtp + página /start |
 
 ### Fase 6: Seguridad y robustez
 
 | # | Tarea | Estado | Notas |
 |---|-------|--------|-------|
-| 6.1 | Revisión completa de RLS | ⏳ Pendiente | Todas las tablas expuestas |
+| 6.1 | Revisión completa de RLS | ✅ Hecho | Auditoría documentada en docs/rls-audit.md |
 | 6.2 | Rate limiting en Edge Functions | ✅ Hecho | `create-order` con KV rate limit |
-| 6.3 | Validaciones de entrada robustas | 🔄 En progreso | Validación manual en Edge Functions; Zod pendiente |
+| 6.3 | Validaciones de entrada robustas | ✅ Hecho | Zod en create-order, process-product-import y send-notification |
 | 6.4 | Manejo de errores y logs estructurados | 🔄 En progreso | Consistente en todas las funciones |
 
 ### Fase 7: Mejoras de UX y escalabilidad

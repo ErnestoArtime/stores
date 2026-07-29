@@ -8,6 +8,10 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./auth/login.page').then((m) => m.LoginPage)
   },
   {
+    path: 'start',
+    loadComponent: () => import('./onboarding/public-onboarding.page').then((m) => m.PublicOnboardingPage)
+  },
+  {
     path: 'onboarding',
     canActivate: [onboardingGuard],
     loadComponent: () => import('./onboarding/onboarding.page').then((m) => m.OnboardingPage)

@@ -127,6 +127,16 @@ import { MoneyPipe } from '@stores/ui';
               <ion-label position="stacked">Codigo de cupon (opcional)</ion-label>
               <ion-input [(ngModel)]="couponCode" name="coupon" placeholder="Ej: DESCUENTO10"></ion-input>
             </ion-item>
+
+            <ion-item>
+              <ion-label position="stacked">Propina</ion-label>
+              <ion-select [(ngModel)]="tipAmount" name="tip" placeholder="Seleccionar propina">
+                <ion-select-option [value]="0">Sin propina</ion-select-option>
+                <ion-select-option [value]="roundToTwoDecimals(cart.subtotal() * 0.05)">5%</ion-select-option>
+                <ion-select-option [value]="roundToTwoDecimals(cart.subtotal() * 0.10)">10%</ion-select-option>
+                <ion-select-option [value]="roundToTwoDecimals(cart.subtotal() * 0.15)">15%</ion-select-option>
+              </ion-select>
+            </ion-item>
           </ion-list>
 
           <div class="order-summary">
@@ -138,9 +148,13 @@ import { MoneyPipe } from '@stores/ui';
               <span>Envio</span>
               <strong>{{ selectedZoneFee() | storeMoney: facade.tenant().currency }}</strong>
             </div>
-            <div class="summary-row" *ngIf="discount() > 0">
+            <div class="summary-row" *ngIf="discount > 0">
               <span>Descuento</span>
-              <strong class="discount">-{{ discount() | storeMoney: facade.tenant().currency }}</strong>
+              <strong class="discount">-{{ discount | storeMoney: facade.tenant().currency }}</strong>
+            </div>
+            <div class="summary-row" *ngIf="tipAmount > 0">
+              <span>Propina</span>
+              <strong>{{ tipAmount | storeMoney: facade.tenant().currency }}</strong>
             </div>
             <div class="summary-row total">
               <span>Total</span>
@@ -234,9 +248,22 @@ export class CheckoutPage {
   readonly orderCreated = signal(false);
   readonly orderCode = signal('');
 
-  readonly selectedZoneFee = signal(0);
-  readonly discount = signal(0);
-  readonly orderTotal = signal(0);
+  tipAmount = 0;
+  discount = 0;
+
+  selectedZoneFee(): number {
+    const zone = this.facade.deliveryZones().find((z) => z.id === this.deliveryZone);
+    return zone?.fee || 0;
+  }
+
+  orderTotal(): number {
+    const zoneFee = this.facade.features().delivery ? this.selectedZoneFee() : 0;
+    return Math.max(this.cart.subtotal() + zoneFee - this.discount + this.tipAmount, 0);
+  }
+
+  roundToTwoDecimals(value: number): number {
+    return Math.round(value * 100) / 100;
+  }
 
   private normalizePhone(phone: string): string {
     return phone.replace(/\s/g, '');
@@ -283,8 +310,7 @@ export class CheckoutPage {
     this.error.set('');
     this.submitting.set(true);
 
-    const zone = this.facade.deliveryZones().find((z) => z.id === this.deliveryZone);
-    const zoneFee = zone?.fee || 0;
+    const zoneFee = this.selectedZoneFee();
 
     const orderLines = this.cart.items().map((item) => ({
       productId: item.product.id,
@@ -307,8 +333,9 @@ export class CheckoutPage {
       payment_method: this.paymentMethod,
       subtotal: this.cart.subtotal(),
       delivery_fee: hasDelivery ? zoneFee : 0,
-      discount: this.discount(),
-      total: this.cart.calculateTotal(hasDelivery ? zoneFee : 0, this.discount()),
+      discount: this.discount,
+      tip_amount: this.tipAmount,
+      total: this.orderTotal(),
       lines: orderLines,
       coupon_code: this.couponCode || null
     };

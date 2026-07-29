@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { z } from 'zod';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
@@ -18,12 +19,24 @@ async function checkRateLimit(ip: string): Promise<boolean> {
   }
 }
 
-function validateImportBody(body: unknown): { valid: false; error: string } | { valid: true; data: ProcessProductImportRequest } {
-  const b = body as Record<string, unknown>;
-  if (!b.tenant_id || typeof b.tenant_id !== 'string') return { valid: false, error: 'tenant_id requerido' };
-  if (!Array.isArray(b.rows) || b.rows.length === 0) return { valid: false, error: 'rows debe ser un array no vacio' };
-  return { valid: true, data: b as unknown as ProcessProductImportRequest };
-}
+const importRowSchema = z.object({
+  sku: z.string().optional(),
+  name: z.string().optional(),
+  price: z.number().optional(),
+  stock: z.number().optional(),
+  unit: z.string().optional(),
+  category: z.string().optional(),
+  description: z.string().optional(),
+});
+
+const processProductImportSchema = z.object({
+  tenant_id: z.string().min(1, 'tenant_id requerido'),
+  store_id: z.string().optional(),
+  rows: z.array(importRowSchema).min(1, 'rows debe ser un array no vacio'),
+  import_job_id: z.string().optional(),
+});
+
+export type ProcessProductImportRequest = z.infer<typeof processProductImportSchema>;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -65,10 +78,10 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
   const supabase = deps.supabase ?? createClient(supabaseUrl, supabaseServiceKey);
 
   const rawBody = await req.json();
-  const validation = validateImportBody(rawBody);
-  if (!validation.valid) {
+  const validation = processProductImportSchema.safeParse(rawBody);
+  if (!validation.success) {
     return new Response(
-      JSON.stringify({ error: validation.error }),
+      JSON.stringify({ error: validation.error.errors[0]?.message || 'Solicitud invalida' }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

@@ -81,6 +81,18 @@ export class AuthService {
     return {};
   }
 
+  async verifyOtp(email: string, token: string): Promise<{ error?: string }> {
+    if (!this.supabase.configured) {
+      return { error: 'Supabase no configurado' };
+    }
+
+    const { error } = await this.supabase.client.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) {
+      return { error: error.message };
+    }
+    return {};
+  }
+
   async waitUntilReady(): Promise<void> {
     await this.initPromise;
   }
