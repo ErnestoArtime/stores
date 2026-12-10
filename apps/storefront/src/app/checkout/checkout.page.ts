@@ -1,10 +1,13 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { IonContent, IonHeader } from '@ionic/angular/standalone';
-import { CartService, CatalogFacade, SupabaseClientService, StoreImageDirective, StoreChoiceComponent, parseCheckoutReceipt } from '@stores/data-access';
+import { AuthService, CartService, CatalogFacade, SupabaseClientService, StoreImageDirective, StoreChoiceComponent, parseCheckoutReceipt } from '@stores/data-access';
 import { MoneyPipe } from '@stores/ui';
+
+type PendingOrder = { key: string; digest: string };
+const previousStorageKey = 'stores-checkout-key';
 
 @Component({
   selector: 'stores-checkout', standalone: true,
@@ -15,7 +18,7 @@ import { MoneyPipe } from '@stores/ui';
 export class CheckoutPage {
   readonly cart = inject(CartService);
   readonly facade = inject(CatalogFacade);
-  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
   private readonly supabase = inject(SupabaseClientService);
 
   customerName = '';
@@ -35,6 +38,7 @@ export class CheckoutPage {
   get tipChoices() { return [{ value: 0, label: 'Sin propina' }, ...[5,10,15].map(percent => ({ value: this.roundToTwoDecimals(this.cart.subtotal() * percent / 100), label: percent + '% · ' + this.roundToTwoDecimals(this.cart.subtotal() * percent / 100) + ' ' + this.facade.tenant().currency }))]; }
 
   constructor() {
+    this.pending.set(this.readPending());
     const settings = this.facade.tenant().settings;
     const windows = settings.deliveryWindowOptions;
     const methods = settings.paymentMethods;
@@ -51,7 +55,42 @@ export class CheckoutPage {
   readonly orderCreated = signal(false);
   readonly orderCode = signal('');
   readonly confirmedTotal = signal<number | null>(null);
-  private readonly requestKey = sessionStorage.getItem('stores-checkout-key') || crypto.randomUUID();
+  readonly pending = signal<PendingOrder | null>(null);
+  readonly recoveredAddress = signal('');
+  readonly recoveredPrevious = signal(false);
+  readonly recoveredLines = signal<{ name: string; quantity: number }[]>([]);
+
+  private get storageKey(): string {
+    return `stores-pending-order:${this.facade.tenant().id}:${this.auth.user()?.id ?? 'guest'}`;
+  }
+
+  private readPending(): PendingOrder | null {
+    try {
+      const raw = sessionStorage.getItem(this.storageKey);
+      if (raw) {
+        const value = JSON.parse(raw);
+        if (typeof value?.key === 'string' && typeof value?.digest === 'string') return value;
+      }
+      const previous = sessionStorage.getItem(previousStorageKey);
+      return previous ? { key: previous, digest: '' } : null;
+    } catch { return null; }
+  }
+
+  private remember(value: PendingOrder | null): void {
+    this.pending.set(value);
+    try {
+      if (value) sessionStorage.setItem(this.storageKey, JSON.stringify(value));
+      else {
+        sessionStorage.removeItem(this.storageKey);
+        sessionStorage.removeItem(previousStorageKey);
+      }
+    } catch { /* Keep the in-memory attempt when storage is unavailable. */ }
+  }
+
+  private async digest(payload: object): Promise<string> {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)));
+    return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
 
   tipAmount = 0;
   discount = 0;
@@ -109,13 +148,7 @@ export class CheckoutPage {
     }
   }
 
-  async placeOrder(): Promise<void> {
-    if (!this.isFormValid() || this.submitting()) return;
-    sessionStorage.setItem('stores-checkout-key', this.requestKey);
-
-    this.error.set('');
-    this.submitting.set(true);
-
+  private orderPayload() {
     const zoneFee = this.selectedZoneFee();
 
     const orderLines = this.cart.items().map((item) => ({
@@ -128,9 +161,8 @@ export class CheckoutPage {
 
     const hasDelivery = this.facade.features().delivery;
     const storeId = this.cart.items()[0]?.product.storeId ?? '';
-    const orderPayload = {
+    return {
       tenant_id: this.facade.tenant().id,
-      idempotency_key: this.requestKey,
       store_id: storeId,
       customer_name: this.customerName,
       customer_phone: this.normalizePhone(this.customerPhone),
@@ -147,9 +179,42 @@ export class CheckoutPage {
       coupon_code: this.couponCode || null
     };
 
+  }
+
+  private async checkPrevious(attempt: PendingOrder): Promise<void> {
+    const customer = this.auth.user();
+    if (!customer) {
+      this.error.set('Vuelve a iniciar sesión con la misma cuenta para comprobar el pedido anterior.');
+      return;
+    }
+    const { data, error } = await this.supabase.client.from('orders')
+      .select('code,total,delivery_address,order_items(name,quantity)')
+      .eq('tenant_id', this.facade.tenant().id).eq('customer_id', customer.id)
+      .eq('idempotency_key', attempt.key).maybeSingle();
+    if (error || !data) {
+      this.error.set('Todavía no podemos confirmar el pedido anterior. No enviamos los cambios ni vaciamos tu carrito. Vuelve a comprobarlo o consulta con la tienda.');
+      return;
+    }
+    const receipt = parseCheckoutReceipt(data);
+    if (!receipt) {
+      this.error.set('El pedido anterior aún no tiene un recibo válido. No enviamos los cambios.');
+      return;
+    }
+    this.recoveredAddress.set(data.delivery_address);
+    this.recoveredLines.set(data.order_items ?? []);
+    this.recoveredPrevious.set(true);
+    this.orderCode.set(receipt.code);
+    this.confirmedTotal.set(receipt.total);
+    this.orderCreated.set(true);
+    this.remember(null);
+  }
+
+  async placeOrder(): Promise<void> {
+    if (this.submitting() || (!this.pending() && !this.isFormValid())) return;
+    this.error.set('');
+    this.submitting.set(true);
     if (!this.supabase.configured) {
-      const code = `ORD-${Date.now().toString(36).toUpperCase()}`;
-      this.orderCode.set(code);
+      this.orderCode.set(`ORD-${Date.now().toString(36).toUpperCase()}`);
       this.orderCreated.set(true);
       this.cart.clear();
       this.submitting.set(false);
@@ -157,29 +222,42 @@ export class CheckoutPage {
     }
 
     try {
-      const { data, error } = await this.supabase.client.functions.invoke('create-order', {
-        body: orderPayload
-      });
-
-      if (error) {
-        const detail = await error.context?.json?.().catch(() => null);
-        this.error.set(detail?.error || error.message || 'Error al crear el pedido');
-        this.submitting.set(false);
+      const orderPayload = this.orderPayload();
+      const digest = await this.digest(orderPayload);
+      const pending = this.pending();
+      if (pending && pending.digest !== digest) {
+        await this.checkPrevious(pending);
         return;
       }
 
+      const attempt = pending ?? { key: crypto.randomUUID(), digest };
+      this.remember(attempt);
+      const { data, error } = await this.supabase.client.functions.invoke('create-order', {
+        body: { ...orderPayload, idempotency_key: attempt.key }
+      });
+      if (error) {
+        const response = error.context;
+        const detail = await response?.json?.().catch(() => null);
+        if (!pending && [400, 401, 403, 422].includes(response?.status)) this.remember(null);
+        this.error.set(detail?.error || 'No pudimos confirmar tu pedido. No vuelvas a enviarlo como otro pedido.');
+        return;
+      }
       const receipt = parseCheckoutReceipt(data);
       if (!receipt) {
-        this.error.set('No pudimos confirmar tu pedido. Conservamos tus datos y el carrito: puedes reintentar sin crear otro pedido.');
+        this.error.set('No pudimos confirmar tu pedido. Conservamos el carrito; comprueba el pedido antes de enviarlo de nuevo.');
+        return;
+      }
+      if (digest !== await this.digest(this.orderPayload())) {
+        await this.checkPrevious(attempt);
         return;
       }
       this.orderCode.set(receipt.code);
       this.confirmedTotal.set(receipt.total);
       this.orderCreated.set(true);
       this.cart.clear();
-      sessionStorage.removeItem('stores-checkout-key');
+      this.remember(null);
     } catch {
-      this.error.set('Se perdió la conexión. Tus datos siguen aquí; reintenta para confirmar el mismo pedido.');
+      this.error.set('No pudimos comprobar el pedido. Tus datos siguen aquí. Vuelve a intentarlo.');
     } finally {
       this.submitting.set(false);
     }

@@ -238,6 +238,7 @@ export type Database = {
           store_id: string;
           customer_id: string | null;
           code: string;
+          idempotency_key: string | null;
           customer_name: string;
           customer_phone: string;
           delivery_address: string;
