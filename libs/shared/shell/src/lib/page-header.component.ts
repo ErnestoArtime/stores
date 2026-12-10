@@ -17,12 +17,18 @@ import { CommonModule } from '@angular/common';
     </header>
   `,
   styles: [`
+    :host { display: block; min-width: 0; max-width: 100%; }
+
     .topbar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
+      min-width: 0;
     }
+
+    .topbar > div:first-child { min-width: 0; }
 
     .topbar p {
       margin: 0 0 6px;
@@ -35,12 +41,20 @@ import { CommonModule } from '@angular/common';
     .topbar h1 {
       margin: 0;
       font-size: clamp(1.7rem, 3vw, 2.45rem);
+      overflow-wrap: anywhere;
     }
 
     .actions {
       display: flex;
       gap: 10px;
       align-items: center;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    @media (max-width: 700px) {
+      .topbar { align-items: stretch; flex-direction: column; }
+      .actions { overflow-x: auto; padding-bottom: 2px; }
     }
   `]
 })

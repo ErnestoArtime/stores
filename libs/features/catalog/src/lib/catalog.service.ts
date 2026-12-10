@@ -1,6 +1,6 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { Category, Product, demoCategories, demoProducts } from '@stores/domain';
-import { SupabaseClientService } from '@stores/data-access';
+import { SupabaseClientService, RUNTIME_CONFIG, resolveProductImageUrl } from '@stores/data-access';
 import { TenantService } from '@stores/features/tenant';
 
 export interface CatalogFilters {
@@ -14,10 +14,11 @@ export interface CatalogFilters {
 @Injectable({ providedIn: 'root' })
 export class CatalogService {
   private readonly supabase = inject(SupabaseClientService);
+  private readonly config = inject(RUNTIME_CONFIG, { optional: true });
   private readonly tenantService = inject(TenantService);
 
-  private readonly _categories = signal<Category[]>(demoCategories);
-  private readonly _products = signal<Product[]>(demoProducts);
+  private readonly _categories = signal<Category[]>(this.supabase.configured ? [] : demoCategories);
+  private readonly _products = signal<Product[]>(this.supabase.configured ? [] : demoProducts);
   private readonly _filters = signal<CatalogFilters>({});
   private readonly _loading = signal(false);
   private readonly _error = signal<string | null>(null);
@@ -77,7 +78,7 @@ export class CatalogService {
     this._loading.set(false);
   }
 
-  async loadProducts(): Promise<void> {
+  async loadProducts(includeInactive = false): Promise<void> {
     if (!this.supabase.configured) {
       return;
     }
@@ -86,11 +87,11 @@ export class CatalogService {
     this._error.set(null);
 
     const tenantId = this.tenantService.tenant().id;
-    const { data, error } = await this.supabase.client
+    const query = this.supabase.client
       .from('products')
       .select('*')
-      .eq('tenant_id', tenantId)
-      .eq('status', 'active');
+      .eq('tenant_id', tenantId);
+    const { data, error } = await (includeInactive ? query : query.eq('status','active'));
 
     if (error || !data) {
       this._error.set(error?.message ?? 'Error cargando productos');
@@ -109,7 +110,7 @@ export class CatalogService {
       price: row.price,
       stock: row.stock,
       unit: row.unit,
-      imageUrl: row.image_url ?? '',
+      imageUrl: resolveProductImageUrl(row.image_url ?? '', this.config?.selfHosted),
       status: row.status,
       tags: row.tags
     })));

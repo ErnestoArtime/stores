@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Tenant, TenantFeatures, TenantLimits, TenantBilling } from '@stores/domain';
-import { SupabaseClientService } from '@stores/data-access';
+import { SupabaseClientService, Json } from '@stores/data-access';
 
 export interface TenantRow extends Tenant {}
 
@@ -18,7 +18,7 @@ export class SuperadminService {
 
     const { data, error } = await this.supabase.client
       .from('tenants')
-      .select('*, tenant_billing(status)')
+      .select('*, tenant_billing(status,current_period_end)')
       .order('name');
 
     if (error || !data) {
@@ -27,7 +27,7 @@ export class SuperadminService {
 
     this._tenants.set(
       data.map((row) => {
-        const billing = row.tenant_billing as unknown as { status: TenantBilling['status'] } | null;
+        const billing = row.tenant_billing as unknown as { status: TenantBilling['status']; current_period_end:string|null } | null;
         return {
           id: row.id,
           slug: row.slug,
@@ -46,7 +46,7 @@ export class SuperadminService {
           features: this.parseFeatures(row.features),
           limits: this.parseLimits(row.limits),
           settings: this.parseSettings(row.settings),
-          billing: { plan: row.plan as Tenant['plan'], status: billing?.status || 'active' }
+          billing: { plan: row.plan as Tenant['plan'], status: billing?.status || 'active',currentPeriodEnd:billing?.current_period_end||undefined }
         };
       })
     );
@@ -54,40 +54,23 @@ export class SuperadminService {
 
   async updateTenant(
     tenantId: string,
-    updates: { plan?: Tenant['plan']; features?: TenantFeatures; limits?: TenantLimits; status?: TenantBilling['status'] }
+    updates: { plan?: Tenant['plan']; features?: TenantFeatures; limits?: TenantLimits; status?: TenantBilling['status']; periodEnd?:string|null }
   ): Promise<void> {
     if (!this.supabase.configured) {
       return;
     }
 
-    const tenantUpdate: { plan?: string; features?: unknown; limits?: unknown } = {};
-    if (updates.plan !== undefined) tenantUpdate.plan = updates.plan;
-    if (updates.features !== undefined) tenantUpdate.features = updates.features as unknown;
-    if (updates.limits !== undefined) tenantUpdate.limits = updates.limits as unknown;
-
-    const { error: tenantError } = await this.supabase.client
-      .from('tenants')
-      .update(tenantUpdate as never)
-      .eq('id', tenantId);
-
-    if (tenantError) {
-      throw new Error(tenantError.message);
-    }
-
-    if (updates.plan || updates.status) {
-      const billingUpdate: { plan?: string; status?: string } = {};
-      if (updates.plan !== undefined) billingUpdate.plan = updates.plan;
-      if (updates.status !== undefined) billingUpdate.status = updates.status;
-
-      const { error: billingError } = await this.supabase.client
-        .from('tenant_billing')
-        .update(billingUpdate)
-        .eq('tenant_id', tenantId);
-
-      if (billingError) {
-        throw new Error(billingError.message);
-      }
-    }
+    const current = this._tenants().find(tenant => tenant.id === tenantId);
+    if (!current) throw new Error('Agencia no encontrada');
+    const limits = updates.limits || current.limits;
+    const {error} = await this.supabase.client.rpc('configure_subscription', {
+      p_tenant:tenantId, p_plan:updates.plan || current.plan, p_status:updates.status || current.billing?.status || 'active',
+      p_limits:{max_products:limits.maxProducts,max_stores:limits.maxStores,max_orders_per_month:limits.maxOrdersPerMonth,max_staff:limits.maxStaff},
+      p_features:(updates.features || current.features) as unknown as Json,
+      p_period_end:updates.periodEnd===undefined?current.billing.currentPeriodEnd||null:updates.periodEnd
+    });
+    if (error) throw new Error(error.message);
+    await this.loadTenants();
   }
 
   private parseFeatures(raw?: unknown): TenantFeatures {

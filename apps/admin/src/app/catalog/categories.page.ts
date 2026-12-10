@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { CatalogFacade } from '@stores/data-access';
+import { CatalogFacade, SupabaseClientService, ToastService } from '@stores/data-access';
 import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
 
 @Component({
@@ -55,7 +55,7 @@ import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
                 <td>
                   <div class="row-actions">
                     <button type="button" class="link" (click)="editCategory(cat)">Editar</button>
-                    <button type="button" class="link danger" (click)="deleteCategory(cat.id)">Eliminar</button>
+                    <button type="button" class="link danger" (click)="deleteCategory(cat.id)" [disabled]="countProducts(cat.id) > 0">Eliminar</button>
                   </div>
                 </td>
               </tr>
@@ -88,6 +88,8 @@ import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
 })
 export class CategoriesPage {
   readonly facade = inject(CatalogFacade);
+  private readonly supabase=inject(SupabaseClientService);
+  private readonly toast=inject(ToastService);
 
   showForm = signal(false);
   editingId = signal('');
@@ -106,19 +108,28 @@ export class CategoriesPage {
     this.showForm.set(true);
   }
 
-  saveCategory(): void {
+  async saveCategory(): Promise<void> {
     this.error.set('');
     if (!this.formName.trim()) {
       this.error.set('El nombre es requerido.');
       return;
     }
+    const payload={name:this.formName.trim(),icon:this.formIcon.trim()||'bag-handle-outline'};
+    const {error}=this.editingId()
+      ? await this.supabase.client.from('categories').update(payload).eq('id',this.editingId())
+      : await this.supabase.client.from('categories').insert({...payload,tenant_id:this.facade.tenant().id});
+    if(error){this.error.set(error.message);return;}
+    await this.facade.loadCategories();
     this.showForm.set(false);
     this.editingId.set('');
     this.formName = '';
     this.formIcon = '';
   }
 
-  deleteCategory(_id: string): void {
+  async deleteCategory(id: string): Promise<void> {
+    const {error}=await this.supabase.client.from('categories').delete().eq('id',id);
+    if(error){this.toast.error('No se pudo eliminar: comprueba que no tenga productos asociados.');return;}
+    await this.facade.loadCategories();
     this.showForm.set(false);
     this.editingId.set('');
   }

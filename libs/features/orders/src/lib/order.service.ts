@@ -15,7 +15,7 @@ export class OrderService {
   private readonly supabase = inject(SupabaseClientService);
   private readonly tenantService = inject(TenantService);
 
-  private readonly _orders = signal<Order[]>(demoOrders);
+  private readonly _orders = signal<Order[]>(this.supabase.configured ? [] : demoOrders);
   private readonly _summary = signal<CommerceSummary>(demoSummary);
   private readonly _filters = signal<OrderFilters>({});
   private readonly _loading = signal(false);
@@ -53,10 +53,10 @@ export class OrderService {
     const tenantId = this.tenantService.tenant().id;
     const { data, error } = await this.supabase.client
       .from('orders')
-      .select('*')
+      .select('*, order_items(*)')
       .eq('tenant_id', tenantId)
       .order('placed_at', { ascending: false })
-      .limit(50);
+      .limit(1000);
 
     if (error || !data) {
       this._error.set(error?.message ?? 'Error cargando pedidos');
@@ -70,14 +70,19 @@ export class OrderService {
 
   async updateOrderStatus(orderId: string, status: OrderStatus): Promise<Order | null> {
     if (!this.supabase.configured) {
-      return null;
+      const current = this._orders().find((order) => order.id === orderId);
+      if (!current) return null;
+
+      const updated = { ...current, status };
+      this.updateOrderInState(updated);
+      return updated;
     }
 
     const { data, error } = await this.supabase.client
       .from('orders')
       .update({ status })
       .eq('id', orderId)
-      .select()
+      .select('*, order_items(*)')
       .single();
 
     if (error || !data) {
@@ -92,14 +97,19 @@ export class OrderService {
 
   async assignCourier(orderId: string, courierId: string): Promise<Order | null> {
     if (!this.supabase.configured) {
-      return null;
+      const current = this._orders().find((order) => order.id === orderId);
+      if (!current) return null;
+
+      const updated = { ...current, status: 'on_route' as const, assignedCourierId: courierId };
+      this.updateOrderInState(updated);
+      return updated;
     }
 
     const { data, error } = await this.supabase.client
       .from('orders')
       .update({ status: 'on_route', assigned_courier_id: courierId })
       .eq('id', orderId)
-      .select()
+      .select('*, order_items(*)')
       .single();
 
     if (error || !data) {
@@ -127,7 +137,7 @@ export class OrderService {
   }
 
   addOrderToState(order: Order): void {
-    this._orders.update((orders) => [order, ...orders]);
+    this._orders.update((orders) => [order, ...orders.filter(existing => existing.id !== order.id)]);
   }
 
   buildWhatsappOrderUrl(orderId: string): string {

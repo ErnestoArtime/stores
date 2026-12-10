@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { CatalogFacade } from '@stores/data-access';
+import { CatalogFacade, SupabaseClientService, ToastService } from '@stores/data-access';
 import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
 import { Promotion } from '@stores/domain';
 
@@ -93,6 +93,7 @@ import { Promotion } from '@stores/domain';
                 <td>
                   <div class="row-actions">
                     <button (click)="editPromo(promo)">Editar</button>
+                    <button (click)="togglePromo(promo)">{{ promo.active ? 'Desactivar' : 'Activar' }}</button>
                   </div>
                 </td>
               </tr>
@@ -115,6 +116,13 @@ import { Promotion } from '@stores/domain';
               <small>{{ tier.perks.join(' · ') }}</small>
             </div>
           </div>
+          <form class="form-grid" (ngSubmit)="saveTier()" *ngIf="facade.features().loyalty">
+            <label>Nombre del nivel<input [(ngModel)]="tierForm.name" name="tierName" required /></label>
+            <label>Gasto acumulado minimo<input type="number" [(ngModel)]="tierForm.minimum" name="minimum" min="0" required /></label>
+            <label>Multiplicador de puntos<input type="number" [(ngModel)]="tierForm.multiplier" name="multiplier" min="1" step="0.1" required /></label>
+            <label>Beneficios<input [(ngModel)]="tierForm.perks" name="perks" placeholder="Separados por coma" /></label>
+            <button type="submit">Guardar nivel</button>
+          </form>
         </section>
 
         <section class="panel">
@@ -168,6 +176,9 @@ import { Promotion } from '@stores/domain';
 })
 export class CustomersPage {
   readonly facade = inject(CatalogFacade);
+  private readonly supabase=inject(SupabaseClientService);
+  private readonly toast=inject(ToastService);
+  tierForm={name:'',minimum:0,multiplier:1,perks:''};
 
   showForm = signal(false);
   editingId = signal('');
@@ -195,9 +206,16 @@ export class CustomersPage {
     this.showForm.set(true);
   }
 
-  savePromo(): void {
+  async savePromo(): Promise<void> {
+    if(!this.form.code.trim()||!this.form.title.trim()||!this.form.startsAt||!this.form.endsAt||this.form.endsAt<this.form.startsAt){this.toast.error('Completa codigo, titulo y fechas validas.');return;}
+    const payload={code:this.form.code.trim().toUpperCase(),title:this.form.title.trim(),description:this.form.description,type:this.form.type,value:this.form.value,starts_at:new Date(`${this.form.startsAt}T00:00:00`).toISOString(),ends_at:new Date(`${this.form.endsAt}T23:59:59`).toISOString(),active:true};
+    const {error}=this.editingId()?await this.supabase.client.from('promotions').update(payload).eq('id',this.editingId()):await this.supabase.client.from('promotions').insert({...payload,tenant_id:this.facade.tenant().id});
+    if(error){this.toast.error(error.message);return;}
+    await this.facade.loadPromotions();
     this.showForm.set(false);
     this.editingId.set('');
     this.form = { code: '', title: '', description: '', type: 'percent', value: 0, startsAt: '', endsAt: '' };
   }
+  async togglePromo(promo:Promotion):Promise<void>{const {error}=await this.supabase.client.from('promotions').update({active:!promo.active}).eq('id',promo.id);if(error)this.toast.error(error.message);else await this.facade.loadPromotions();}
+  async saveTier():Promise<void>{const {error}=await this.supabase.client.from('loyalty_tiers').upsert({tenant_id:this.facade.tenant().id,name:this.tierForm.name.trim(),minimum_spend:this.tierForm.minimum,points_multiplier:this.tierForm.multiplier,perks:this.tierForm.perks.split(',').map(s=>s.trim()).filter(Boolean),active:true},{onConflict:'tenant_id,name'});if(error)this.toast.error(error.message);else{await this.facade.loadLoyaltyTiers();this.toast.success('Nivel guardado');}}
 }

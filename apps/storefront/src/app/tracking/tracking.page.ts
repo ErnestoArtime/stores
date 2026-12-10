@@ -10,7 +10,7 @@ import {
   IonTitle,
   IonToolbar
 } from '@ionic/angular/standalone';
-import { CatalogFacade, SupabaseClientService } from '@stores/data-access';
+import { CatalogFacade, SupabaseClientService, RUNTIME_CONFIG } from '@stores/data-access';
 import { Order, OrderStatus } from '@stores/domain';
 import { ORDER_STATUS_LABELS, MoneyPipe } from '@stores/ui';
 
@@ -151,6 +151,8 @@ export class TrackingPage implements OnInit, OnDestroy {
   readonly facade = inject(CatalogFacade);
   private readonly supabase = inject(SupabaseClientService);
   private readonly route = inject(ActivatedRoute);
+  private readonly config = inject(RUNTIME_CONFIG);
+  private poll: ReturnType<typeof setInterval> | null = null;
 
   readonly labels = ORDER_STATUS_LABELS;
   readonly order = signal<Order | null>(null);
@@ -171,9 +173,11 @@ export class TrackingPage implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.code = this.route.snapshot.paramMap.get('code') || '';
     this.loadOrder();
+    if (this.config.selfHosted) this.poll = setInterval(() => { if (!document.hidden) void this.loadOrder(); },10000);
   }
 
   ngOnDestroy(): void {
+    if (this.poll) clearInterval(this.poll);
     if (this.channel) {
       this.supabase.client.removeChannel(this.channel);
       this.channel = null;
@@ -210,6 +214,7 @@ export class TrackingPage implements OnInit, OnDestroy {
         subtotal,
         delivery_fee,
         discount,
+        tip_amount,
         total,
         placed_at,
         order_items (product_id, name, quantity, unit_price)
@@ -230,6 +235,7 @@ export class TrackingPage implements OnInit, OnDestroy {
   }
 
   private subscribeToOrderUpdates(orderId: string): void {
+    if (this.config.selfHosted || this.channel) return;
     this.channel = this.supabase.client
       .channel(`order-${orderId}`)
       .on(

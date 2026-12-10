@@ -8,7 +8,7 @@ export const appRoutes: Routes = [
   },
   {
     path: 'checkout',
-    canActivate: [storefrontAuthGuard, featureGuard('delivery')],
+    canActivate: [storefrontAuthGuard],
     loadComponent: () => import('./checkout/checkout.page').then((m) => m.CheckoutPage)
   },
   {

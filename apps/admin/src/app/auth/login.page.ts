@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AuthService } from '@stores/data-access';
+import { AuthService, RUNTIME_CONFIG } from '@stores/data-access';
 
 @Component({
   selector: 'admin-login',
@@ -14,7 +14,7 @@ import { AuthService } from '@stores/data-access';
         <div class="brand">
           <span>MC</span>
           <div>
-            <strong>Mercado Caribe</strong>
+            <strong>Stores</strong>
             <small>Panel de administracion</small>
           </div>
         </div>
@@ -55,7 +55,7 @@ import { AuthService } from '@stores/data-access';
           </button>
         </form>
 
-        <div class="demo-hint">
+        <div class="demo-hint" *ngIf="!config.production && !config.supabaseUrl">
           <small>Modo demo: ingresa cualquier correo y contrasena para acceder.</small>
         </div>
       </div>
@@ -181,6 +181,7 @@ import { AuthService } from '@stores/data-access';
   `]
 })
 export class LoginPage {
+  readonly config = inject(RUNTIME_CONFIG);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { OrderService } from './order.service';
 import { Order, demoOrders } from '@stores/domain';
 import { SupabaseClientService } from '@stores/data-access';
@@ -23,9 +24,14 @@ describe('OrderService', () => {
   let service: OrderService;
 
   beforeEach(() => {
-    service = new OrderService();
-    (service as any).supabase = mockSupabase;
-    (service as any).tenantService = mockTenantService;
+    TestBed.configureTestingModule({
+      providers: [
+        OrderService,
+        { provide: SupabaseClientService, useValue: mockSupabase },
+        { provide: TenantService, useValue: mockTenantService }
+      ]
+    });
+    service = TestBed.inject(OrderService);
   });
 
   it('starts with demo orders', () => {
@@ -68,6 +74,7 @@ describe('OrderService', () => {
       subtotal: 100,
       deliveryFee: 5,
       discount: 0,
+      tipAmount: 0,
       total: 105,
       notes: '',
       placedAt: new Date().toISOString(),
@@ -75,5 +82,22 @@ describe('OrderService', () => {
     };
     service.addOrderToState(order);
     expect(service.orders().length).toBe(initialCount + 1);
+  });
+
+  it('updates order status in demo mode', async () => {
+    const updated = await service.updateOrderStatus(demoOrders[0].id, 'confirmed');
+
+    expect(updated?.status).toBe('confirmed');
+    expect(service.orders().find((order) => order.id === demoOrders[0].id)?.status).toBe('confirmed');
+  });
+
+  it('assigns a courier and moves the order on route in demo mode', async () => {
+    const updated = await service.assignCourier(demoOrders[0].id, 'courier-test');
+
+    expect(updated).toMatchObject({ status: 'on_route', assignedCourierId: 'courier-test' });
+    expect(service.orders().find((order) => order.id === demoOrders[0].id)).toMatchObject({
+      status: 'on_route',
+      assignedCourierId: 'courier-test'
+    });
   });
 });

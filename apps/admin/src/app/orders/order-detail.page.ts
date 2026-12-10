@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CatalogFacade, ToastService } from '@stores/data-access';
 import { OrderService } from '@stores/features/orders';
 import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
@@ -44,16 +44,25 @@ import { Order, OrderStatus } from '@stores/domain';
 
           <div class="section">
             <h3>Pago</h3>
-            <p>Metodo: {{ order()!.paymentMethod }}</p>
+            <p>Metodo: {{ paymentMethodLabel(order()!.paymentMethod) }}</p>
             <p>Subtotal: {{ order()!.subtotal | storeMoney: facade.tenant().currency }}</p>
             <p>Envio: {{ order()!.deliveryFee | storeMoney: facade.tenant().currency }}</p>
             <p *ngIf="order()!.discount > 0">Descuento: {{ order()!.discount | storeMoney: facade.tenant().currency }}</p>
+            <p *ngIf="order()!.tipAmount > 0">Propina: {{ order()!.tipAmount | storeMoney: facade.tenant().currency }}</p>
             <p><strong>Total: {{ order()!.total | storeMoney: facade.tenant().currency }}</strong></p>
+          </div>
+
+          <div class="section logistics">
+            <h3>Entrega</h3>
+            <p><span>Mensajero</span><strong>{{ assignedCourierName() }}</strong></p>
+            <p><span>Zona</span><strong>{{ order()!.deliveryZone || 'Sin zona' }}</strong></p>
+            <p><span>Ventana</span><strong>{{ order()!.deliveryWindow || 'Sin horario' }}</strong></p>
           </div>
         </div>
 
         <div class="section">
           <h3>Productos</h3>
+          <div class="table-wrap">
           <table>
             <thead>
               <tr>
@@ -72,26 +81,30 @@ import { Order, OrderStatus } from '@stores/domain';
               </tr>
             </tbody>
           </table>
+          </div>
         </div>
 
         <div class="section actions">
           <h3>Gestionar estado</h3>
           <div class="status-actions">
-            <button *ngIf="canTransition('confirmed')" (click)="updateStatus('confirmed')">Confirmar</button>
-            <button *ngIf="canTransition('picking')" (click)="updateStatus('picking')">Preparar</button>
-            <button *ngIf="canTransition('on_route')" (click)="updateStatus('on_route')">Enviar</button>
-            <button *ngIf="canTransition('delivered')" (click)="updateStatus('delivered')">Entregar</button>
-            <button *ngIf="canTransition('cancelled')" class="danger" (click)="updateStatus('cancelled')">Cancelar</button>
+            <button *ngIf="canTransition('confirmed')" (click)="updateStatus('confirmed')" [disabled]="saving()">Confirmar</button>
+            <button *ngIf="canTransition('picking')" (click)="updateStatus('picking')" [disabled]="saving()">Preparar</button>
+            <button *ngIf="canTransition('on_route') && facade.couriers().length === 0" (click)="updateStatus('on_route')" [disabled]="saving()">Enviar sin mensajero</button>
+            <button *ngIf="canTransition('delivered')" (click)="updateStatus('delivered')" [disabled]="saving()">Entregar</button>
+            <button *ngIf="canTransition('cancelled')" class="danger" (click)="updateStatus('cancelled')" [disabled]="saving()">Cancelar</button>
+            <span class="saving" *ngIf="saving()" role="status">Guardando…</span>
           </div>
         </div>
 
         <div class="section" *ngIf="facade.couriers().length > 0 && order()!.status === 'picking'">
           <h3>Asignar courier</h3>
-          <select [(ngModel)]="selectedCourier">
+          <div class="assign-row">
+          <select [(ngModel)]="selectedCourier" [disabled]="saving()" aria-label="Mensajero">
             <option value="">Seleccionar courier</option>
-            <option *ngFor="let courier of facade.couriers()" [value]="courier.id">{{ courier.fullName }}</option>
+            <option *ngFor="let courier of facade.couriers()" [value]="courier.id">{{ courier.fullName }} · {{ courier.currentZone || 'sin zona' }}</option>
           </select>
-          <button class="primary" (click)="assignCourier()" [disabled]="!selectedCourier">Asignar y enviar</button>
+          <button class="primary" (click)="assignCourier()" [disabled]="!selectedCourier || saving()">Asignar y enviar</button>
+          </div>
         </div>
       </section>
 
@@ -117,11 +130,12 @@ import { Order, OrderStatus } from '@stores/domain';
     .status.on_route { background: #faf5ff; color: #7c3aed; }
     .status.delivered { background: #ecfdf5; color: #0f766e; }
     .status.cancelled { background: #fef2f2; color: #b91c1c; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
     .section { margin-bottom: 24px; }
     .section h3 { margin: 0 0 12px; font-size: 1rem; }
     .section p { margin: 4px 0; }
     table { width: 100%; border-collapse: collapse; }
+    .table-wrap { max-width: 100%; overflow-x: auto; }
     th, td { padding: 12px 10px; border-bottom: 1px solid #e5e7eb; text-align: left; }
     th { color: #6b7280; font-size: 0.76rem; text-transform: uppercase; }
     .actions { padding-top: 16px; border-top: 1px solid #e5e7eb; }
@@ -130,21 +144,27 @@ import { Order, OrderStatus } from '@stores/domain';
     button.primary { border-color: #0f766e; background: #0f766e; color: white; }
     button.danger { color: #b91c1c; border-color: #fca5a5; }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
-    select { padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.9rem; margin-right: 8px; }
+    button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+    .saving { align-self: center; color: #6b7280; font-size: 0.84rem; font-weight: 700; }
+    .logistics p { display: flex; justify-content: space-between; gap: 16px; }
+    .logistics p span { color: #6b7280; }
+    .assign-row { display: flex; align-items: center; gap: 8px; }
+    select { min-height: 40px; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 0.9rem; }
     a { color: #0f766e; text-decoration: none; font-weight: 600; }
     @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .order-header, .assign-row { align-items: stretch; flex-direction: column; } .order-total { text-align: left; } }
   `]
 })
 export class OrderDetailPage implements OnInit {
   readonly facade = inject(CatalogFacade);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly orderService = inject(OrderService);
 
   readonly labels = ORDER_STATUS_LABELS;
   readonly order = signal<Order | null>(null);
   readonly loading = signal(true);
+  readonly saving = signal(false);
   selectedCourier = '';
 
   private readonly validTransitions: Record<OrderStatus, OrderStatus[]> = {
@@ -159,9 +179,10 @@ export class OrderDetailPage implements OnInit {
 
   async ngOnInit(): Promise<void> {
     const id = this.route.snapshot.paramMap.get('id') || '';
-    await this.facade.loadOrdersForAdmin();
+    await Promise.all([this.facade.loadOrdersForAdmin(), this.facade.loadCouriers()]);
     const found = this.facade.orders().find((o) => o.id === id);
     this.order.set(found || null);
+    this.selectedCourier = found?.assignedCourierId ?? '';
     this.loading.set(false);
   }
 
@@ -174,7 +195,9 @@ export class OrderDetailPage implements OnInit {
     const orderId = this.order()?.id;
     if (!orderId) return;
 
+    this.saving.set(true);
     const updated = await this.orderService.updateOrderStatus(orderId, status);
+    this.saving.set(false);
     if (updated) {
       this.order.set(updated);
       this.toast.success(`Estado actualizado a ${this.labels[status]}`);
@@ -187,12 +210,24 @@ export class OrderDetailPage implements OnInit {
     const orderId = this.order()?.id;
     if (!orderId || !this.selectedCourier) return;
 
+    this.saving.set(true);
     const updated = await this.orderService.assignCourier(orderId, this.selectedCourier);
+    this.saving.set(false);
     if (updated) {
       this.order.set(updated);
       this.toast.success('Courier asignado correctamente');
     } else {
       this.toast.error('Error al asignar courier');
     }
+  }
+
+  assignedCourierName(): string {
+    const courierId = this.order()?.assignedCourierId;
+    if (!courierId) return 'Sin asignar';
+    return this.facade.couriers().find((courier) => courier.id === courierId)?.fullName ?? 'Mensajero asignado';
+  }
+
+  paymentMethodLabel(method: Order['paymentMethod']): string {
+    return ({ cash: 'Efectivo', transfer: 'Transferencia', pos: 'POS', online: 'En linea' })[method];
   }
 }

@@ -1,51 +1,48 @@
-# Stores Cuba
+# Stores — comercio y delivery para agencias
 
-Monorepo Nx para una plataforma comercial de cadenas de tiendas con delivery, app cliente Ionic/Angular, panel administrativo Angular y backend preparado para Supabase.
+Monorepo Angular/Ionic/Nx con tienda, panel de agencia y panel de plataforma. El MVP usa PostgreSQL, autenticación e imágenes alojados en el propio VPS; no necesita Supabase Cloud.
 
-## Apps
+Catálogo y sucursales, imágenes, stock, carrito, compra como invitado o usuario, cupones, seguimiento, pedidos, mensajeros, rutas, importación CSV, puntos de fidelización, personal por roles y planes por agencia. Precios, descuentos, límites y permisos se validan en el servidor.
 
-- `storefront`: experiencia cliente mobile/PWA para comprar, reservar delivery y navegar tiendas.
-- `admin`: panel operativo para pedidos, inventario, sucursales, catalogo y despacho.
+La tienda publicada es [store.eav-labs.com](https://store.eav-labs.com) y el panel de agencias es [store-admin.eav-labs.com](https://store-admin.eav-labs.com). Los paneles requieren identificación; plataforma sigue privada. El catálogo inicial es de demostración: sustituirlo antes de vender.
 
-## Librerias
+## Arranque en un VPS nuevo
 
-- `@stores/domain`: contratos de tenant, catalogo, tiendas, productos y pedidos.
-- `@stores/data-access`: configuracion runtime, Supabase client y facades.
-- `@stores/ui`: helpers compartidos de UI.
-
-## Comandos
+Requisitos: Node.js compatible con Angular 21, npm, Docker y Compose.
 
 ```sh
-npm install
-npm run start
-npm run start:admin
+npm ci
 npm run build
+npm run vps:init
+# Revisar deploy/.env: origen HTTPS, redirecciones y SMTP si se utiliza.
+npm run vps:up
+npm run vps:migrate
+npm run vps:provision
+docker compose --env-file deploy/.env -f deploy/compose.yaml --profile standalone up -d
 ```
 
-`storefront` corre en `http://localhost:4200` y `admin` en `http://localhost:4300`.
+En este VPS las aplicaciones web existentes se conectan con `npm run vps:web`; no usar standalone simultáneamente porque ocuparía los mismos puertos.
 
-## Supabase
+Los accesos iniciales están en `deploy/operator-credentials.json` (privado, no versionado). Cambiar contraseñas antes de entregar accesos. Nunca copiar claves del servidor al frontend.
 
-La carpeta `supabase/` incluye:
+## Desarrollo y comprobaciones
 
-- `config.toml`: configuracion local base.
-- `migrations/202606250001_initial_stores_platform.sql`: schema multi-tenant con RLS y grants.
-- `migrations/202606250002_value_added_modules.sql`: promociones, couriers, rutas, fidelizacion, segmentos, importaciones, notificaciones y auditoria.
-- `seed.sql`: datos demo.
-- `functions/send-notification`: Edge Function base para integrar WhatsApp, email, push o Telegram.
+```sh
+npm start
+npm run start:admin
+npm test
+npm run test:integration
+CHROMIUM_PATH=/ruta/al/chrome npm run test:browser
+npm run vps:verify-backup
+```
 
-Configura las credenciales reales en los environments de cada app usando una publishable key. No uses `service_role` en frontend.
+Las pruebas de integración necesitan el backend aprovisionado y crean agencias de verificación. Las de navegador crean datos piloto y un pedido real de prueba. Revisar sus efectos antes de ejecutarlas sobre una operación comercial.
 
-## Documentacion
+## Documentación
 
-Ver [docs/architecture.md](docs/architecture.md) para decisiones de arquitectura, tenancy y roadmap.
+- [Despliegue, accesos y recuperación](docs/DEPLOYMENT_VPS.md).
+- [Alcance comercial y pendientes](docs/MVP_PRODUCTO.md).
+- [Evidencia de verificación](docs/VERIFICACION_MVP.md).
+- [Plan de mejoras histórico](docs/PLAN_DE_MEJORAS.md).
 
-## Modulos de valor agregado incluidos
-
-- Promociones/cupones y delivery gratis por reglas.
-- Ventanas de entrega programada y tarifas por zona.
-- Panel de rutas, mensajeros y prueba de entrega preparada.
-- Fidelizacion por niveles y segmentos de clientes.
-- Importacion CSV con preview y validacion.
-- Plantillas de notificacion multi-canal.
-- Auditoria para acciones administrativas sensibles.
+El MVP permite un piloto con cobro y activación manuales. No incluye todavía cobros de suscripción automáticos, envío real de notificaciones ni respaldo externo al VPS.

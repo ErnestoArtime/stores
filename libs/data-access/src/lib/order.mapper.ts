@@ -18,9 +18,12 @@ export function mapOrderRow(row: Record<string, unknown>): Order {
     discount: (row['discount'] as number) ?? 0,
     tipAmount: (row['tip_amount'] as number) ?? 0,
     total: row['total'] as number,
-    notes: '',
+    notes: (row['notes'] as string) || '',
     placedAt: (row['placed_at'] as string) || '',
-    lines: [],
+    lines: ((row['order_items'] as Record<string,unknown>[]) || []).map(item => ({
+      productId: (item['product_id'] as string) || '', name: item['name'] as string,
+      quantity: Number(item['quantity']), unitPrice: Number(item['unit_price']), imageUrl:''
+    })),
     assignedCourierId: (row['assigned_courier_id'] as string) ?? undefined
   };
 }

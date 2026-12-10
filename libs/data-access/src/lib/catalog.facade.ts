@@ -39,6 +39,16 @@ export class CatalogFacade {
   readonly filteredOrders = this.orderService.filteredOrders;
   readonly summary = this.orderService.summary;
   readonly kpis = this.dashboardService.kpis;
+  private readyTenantId = '';
+
+  async ensureAdminReady(tenantId: string): Promise<void> {
+    if (this.readyTenantId === tenantId) return;
+    await this.tenantService.loadTenantBySlug(undefined, tenantId);
+    await Promise.all([this.loadStores(), this.loadCategories(), this.catalogService.loadProducts(true),
+      this.loadDeliveryZones(), this.loadPromotions(), this.loadCouriers(), this.loadRoutes(),
+      this.marketingService.loadLoyaltyTiers(), this.marketingService.loadSegments()]);
+    this.readyTenantId = tenantId;
+  }
 
   async loadDashboardKpis(): Promise<void> {
     return this.dashboardService.loadKpis(this.tenant().id);
@@ -67,6 +77,7 @@ export class CatalogFacade {
   );
 
   async loadTenantBySlug(slug?: string): Promise<void> {
+    if (!slug && this.readyTenantId) return this.tenantService.loadTenantBySlug(undefined,this.readyTenantId);
     return this.tenantService.loadTenantBySlug(slug);
   }
 
@@ -79,15 +90,27 @@ export class CatalogFacade {
   }
 
   async loadProducts(): Promise<void> {
-    return this.catalogService.loadProducts();
+    return this.catalogService.loadProducts(Boolean(this.readyTenantId));
   }
 
   async loadPromotions(): Promise<void> {
     return this.marketingService.loadPromotions();
   }
 
+  async loadLoyaltyTiers(): Promise<void> {
+    return this.marketingService.loadLoyaltyTiers();
+  }
+
   async loadDeliveryZones(): Promise<void> {
     return this.dispatchService.loadDeliveryZones();
+  }
+
+  async loadCouriers(): Promise<void> {
+    return this.dispatchService.loadCouriers();
+  }
+
+  async loadRoutes(): Promise<void> {
+    return this.dispatchService.loadRoutes();
   }
 
   async loadOrdersForAdmin(): Promise<void> {

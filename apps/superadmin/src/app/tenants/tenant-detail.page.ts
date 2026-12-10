@@ -1,14 +1,14 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '@stores/data-access';
 import { SuperadminService, TenantRow } from '@stores/features/superadmin';
 
 @Component({
   selector: 'superadmin-tenant-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   template: `
     <div class="layout">
       <aside class="sidebar">
@@ -58,6 +58,8 @@ import { SuperadminService, TenantRow } from '@stores/features/superadmin';
             <label>Maximo de productos</label>
             <input type="number" [(ngModel)]="form.maxProducts" />
           </div>
+
+          <div class="field"><label>Fin del periodo contratado</label><input type="date" [(ngModel)]="form.periodEnd" /><small>Deja vacio para una suscripcion activa sin vencimiento automatico. Las pruebas tienen 14 dias.</small></div>
 
           <div class="field">
             <label>Maximo de sucursales</label>
@@ -145,6 +147,7 @@ export class TenantDetailPage implements OnInit {
   readonly success = signal(false);
 
   form = {
+    periodEnd:'',
     plan: 'starter' as 'starter' | 'growth' | 'enterprise',
     status: 'active' as 'active' | 'past_due' | 'cancelled' | 'trialing',
     maxProducts: 0,
@@ -169,6 +172,7 @@ export class TenantDetailPage implements OnInit {
       this.tenant.set(found || null);
       if (found) {
         this.form = {
+          periodEnd:found.billing.currentPeriodEnd?.slice(0,10)||'',
           plan: found.plan,
           status: (found.billing?.status || 'active') as typeof this.form.status,
           maxProducts: found.limits.maxProducts,
@@ -191,6 +195,7 @@ export class TenantDetailPage implements OnInit {
       await this.service.updateTenant(this.tenantId(), {
         plan: this.form.plan,
         status: this.form.status,
+        periodEnd:this.form.periodEnd?new Date(`${this.form.periodEnd}T23:59:59`).toISOString():null,
         features: { ...this.form.features },
         limits: {
           maxProducts: this.form.maxProducts,

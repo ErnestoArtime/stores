@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   IonButton,
   IonContent,
@@ -13,7 +13,7 @@ import {
   IonTitle,
   IonToolbar
 } from '@ionic/angular/standalone';
-import { AuthService } from '@stores/data-access';
+import { AuthService, CatalogFacade, RUNTIME_CONFIG } from '@stores/data-access';
 
 @Component({
   selector: 'stores-login',
@@ -21,6 +21,7 @@ import { AuthService } from '@stores/data-access';
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     IonButton,
     IonContent,
     IonHeader,
@@ -41,7 +42,7 @@ import { AuthService } from '@stores/data-access';
     <ion-content class="ion-padding">
       <div class="login-container">
         <div class="brand">
-          <h1>Mercado Caribe</h1>
+          <h1>{{ facade.tenant().name }}</h1>
           <p>Accede para realizar pedidos y seguimiento de entregas.</p>
         </div>
 
@@ -58,14 +59,14 @@ import { AuthService } from '@stores/data-access';
             ></ion-input>
           </ion-item>
 
-          <ion-item *ngIf="mode() === 'password'">
+          <ion-item *ngIf="mode() !== 'otp'">
             <ion-label position="stacked">Contrasena</ion-label>
             <ion-input
               type="password"
               [(ngModel)]="password"
               name="password"
               placeholder="Contrasena"
-              [required]="mode() === 'password'"
+              [required]="mode() !== 'otp'"
               autocomplete="current-password"
             ></ion-input>
           </ion-item>
@@ -88,7 +89,7 @@ import { AuthService } from '@stores/data-access';
           </ion-button>
         </form>
 
-        <ion-button
+        <ion-button *ngIf="!config.selfHosted || config.smtpConfigured"
           expand="block"
           fill="clear"
           (click)="toggleMode()"
@@ -96,6 +97,13 @@ import { AuthService } from '@stores/data-access';
         >
           {{ mode() === 'password' ? 'Usar enlace magico (OTP)' : 'Usar contrasena' }}
         </ion-button>
+
+        <ion-button *ngIf="!config.selfHosted || config.smtpConfigured" expand="block" fill="clear" (click)="mode.set(mode() === 'register' ? 'password' : 'register')">
+          {{ mode() === 'register' ? 'Ya tengo cuenta' : 'Crear cuenta' }}
+        </ion-button>
+
+        <ion-button expand="block" (click)="continueAsGuest()" [disabled]="submitting()" *ngIf="config.selfHosted">Continuar como invitado</ion-button>
+        <p *ngIf="config.selfHosted">Puedes comprar sin correo. Conserva este navegador para seguir tu pedido.</p>
 
         <ion-button
           expand="block"
@@ -145,16 +153,19 @@ import { AuthService } from '@stores/data-access';
 export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  readonly facade = inject(CatalogFacade);
+  readonly config = inject(RUNTIME_CONFIG);
 
   email = '';
   password = '';
-  readonly mode = signal<'password' | 'otp'>('password');
+  readonly mode = signal<'password' | 'otp' | 'register'>('password');
   readonly error = signal('');
   readonly message = signal('');
   readonly submitting = signal(false);
 
   buttonLabel(): string {
-    return this.mode() === 'password' ? 'Iniciar sesion' : 'Enviar enlace magico';
+    return this.mode() === 'register' ? 'Crear cuenta' : this.mode() === 'password' ? 'Iniciar sesion' : 'Enviar enlace magico';
   }
 
   toggleMode(): void {
@@ -169,7 +180,12 @@ export class LoginPage {
     this.submitting.set(true);
 
     try {
-      if (this.mode() === 'otp') {
+      if (this.mode() === 'register') {
+        const result = await this.auth.signUp(this.email,this.password);
+        if (result.error) { this.error.set(result.error); return; }
+        if (result.needsConfirmation) this.message.set('Revisa tu correo para confirmar la cuenta y vuelve a iniciar sesion.');
+        else this.router.navigate([this.returnUrl()]);
+      } else if (this.mode() === 'otp') {
         const result = await this.auth.signInWithOtp(this.email);
         this.submitting.set(false);
         if (result.error) {
@@ -184,11 +200,23 @@ export class LoginPage {
           this.error.set(result.error);
           return;
         }
-        this.router.navigate(['/']);
+        this.router.navigate([this.returnUrl()]);
       }
     } catch {
       this.submitting.set(false);
       this.error.set('Error al iniciar sesion. Intenta de nuevo.');
+    } finally {
+      this.submitting.set(false);
     }
+  }
+
+  private returnUrl(): string {
+    return this.route.snapshot.queryParamMap.get('returnUrl') === '/checkout' ? '/checkout' : '/';
+  }
+
+  async continueAsGuest():Promise<void>{
+    this.submitting.set(true);this.error.set('');
+    try{const result=await this.auth.continueAsGuest();if(result.error)this.error.set(result.error);else await this.router.navigate([this.returnUrl()]);}
+    finally{this.submitting.set(false);}
   }
 }

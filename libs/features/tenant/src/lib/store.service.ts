@@ -8,7 +8,7 @@ export class StoreService {
   private readonly supabase = inject(SupabaseClientService);
   private readonly tenantService = inject(TenantService);
 
-  private readonly _stores = signal<StoreLocation[]>(demoStores);
+  private readonly _stores = signal<StoreLocation[]>(this.supabase.configured ? [] : demoStores);
   private readonly _loading = signal(false);
   private readonly _error = signal<string | null>(null);
 

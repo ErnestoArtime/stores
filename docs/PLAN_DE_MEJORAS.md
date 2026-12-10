@@ -2,6 +2,21 @@
 
 > Documento vivo. Se actualiza a medida que se implementan las fases.
 
+## Estado verificado — 20 de octubre de 2026
+
+Esta sección sustituye el baseline y los estados históricos de abajo para el MVP del VPS. Detalle operativo en [DEPLOYMENT_VPS.md](DEPLOYMENT_VPS.md), alcance en [MVP_PRODUCTO.md](MVP_PRODUCTO.md) y pruebas en [VERIFICACION_MVP.md](VERIFICACION_MVP.md).
+
+- Backend local desplegado: PostgreSQL, Auth, API, archivos persistentes, proxy y backup diario. Restauración de base de datos ensayada en copia aislada.
+- Tienda pública conectada a datos reales. Modo demo desactivado en producción; no se mezclan mocks ante un error de carga.
+- Compra invitada, validación autoritativa, stock concurrente, idempotencia, cancelación con reposición y seguimiento funcionando.
+- Sucursales, categorías, productos/imágenes, CSV, promociones, equipo, configuración, mensajeros y rutas conectados a persistencia real.
+- Fidelización con crédito único por entrega. Canje y campañas automáticas siguen pendientes.
+- Alta multiagencia desde plataforma, roles, planes, módulos, límites y vencimiento comprobados contra el backend. Cobro/activación manuales.
+- Notificaciones: outbox persistente; no hay envío automático activo. Los antiguos estados de plantillas no significan entrega real.
+- Pendientes de lanzamiento comercial: respaldo externo, correo real/recuperación, proveedor de pagos y mensajería, monitorización, paginación, actualización de herramientas de desarrollo y validación operativa con una agencia.
+
+## Registro histórico (no usar como garantía del despliegue actual)
+
 ## Estado actual (baseline)
 
 - **Monorepo**: Nx + Angular + Ionic (storefront) + Supabase.
@@ -55,8 +70,8 @@ Llevar la plataforma a un estado productivo estable, con datos reales, tests, se
 | 4.1 | Métricas reales en dashboard | ✅ Hecho | `DashboardService.loadKpis` desde Supabase |
 | 4.2 | Lista de pedidos con filtros y búsqueda | ✅ Hecho | Por estado, fecha, cliente |
 | 4.3 | Cambio de estado masivo y manual | 🔄 En progreso | confirmed → picking → on_route → delivered |
-| 4.4 | Asignación de courier y rutas | 🔄 En progreso | Migración `order_assigned_courier`; UI de asignación pendiente |
-| 4.5 | Reportes exportables CSV/PDF | ⏳ Pendiente | Ventas e inventario |
+| 4.4 | Asignación de courier y rutas | 🔄 En progreso | Asignación operativa desde detalle y despacho; creación de rutas pendiente |
+| 4.5 | Reportes exportables CSV/PDF | 🔄 En progreso | Exportación CSV filtrada de pedidos; ventas, inventario y PDF pendientes |
 
 ### Fase 5: Onboarding autoservicio de tenants
 
@@ -104,6 +119,10 @@ Llevar la plataforma a un estado productivo estable, con datos reales, tests, se
 | 2026-07-17 | Seguridad | Rate limiting y validación de entrada en Edge Functions |
 | 2026-07-17 | Storage | Subida de imágenes de producto a Supabase Storage |
 | 2026-07-20 | Documentación | Sincronización del plan de mejoras con el estado real del código |
+| 2026-08-12 | Operaciones | Asignación de mensajeros desde despacho, carga real de cola/rutas y actualización realtime consistente |
+| 2026-08-12 | Pedidos | Filtros por fecha y teléfono, exportación CSV segura y detalle logístico ampliado |
+| 2026-08-12 | Experiencia | Modo demo funcional, shell admin adaptable sin overflow y feedback de carga/error |
+| 2026-08-12 | Calidad | Suite global reparada y cobertura de cambios de estado/asignación en modo demo |
 
 ---
 

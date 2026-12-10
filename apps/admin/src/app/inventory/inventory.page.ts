@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { CatalogFacade } from '@stores/data-access';
+import { CatalogFacade, ToastService, StoreImageDirective } from '@stores/data-access';
 import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
 import { Product } from '@stores/domain';
 import { MoneyPipe } from '@stores/ui';
@@ -10,7 +10,7 @@ import { MoneyPipe } from '@stores/ui';
 @Component({
   selector: 'admin-inventory',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoneyPipe, AdminShellComponent, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, MoneyPipe, AdminShellComponent, PageHeaderComponent, StoreImageDirective],
   template: `
     <stores-admin-shell [tenant]="facade.tenant()">
       <stores-page-header section="Operaciones" title="Inventario"></stores-page-header>
@@ -64,7 +64,7 @@ import { MoneyPipe } from '@stores/ui';
             <tbody>
               <tr *ngFor="let product of filteredProducts()" [class.low-row]="product.stock <= 5 && product.stock > 0" [class.out-row]="product.stock === 0">
                 <td>
-                  <img [src]="product.imageUrl" [alt]="product.name" class="product-thumb" />
+                  <img [storesImage]="product.imageUrl" [alt]="product.name" class="product-thumb" />
                 </td>
                 <td>
                   <strong>{{ product.name }}</strong>
@@ -132,6 +132,7 @@ import { MoneyPipe } from '@stores/ui';
 })
 export class InventoryPage {
   readonly facade = inject(CatalogFacade);
+  private readonly toast=inject(ToastService);
 
   search = '';
   stockFilter = 'all';
@@ -164,9 +165,10 @@ export class InventoryPage {
   }
 
   async adjustStock(product: Product, input: HTMLInputElement): Promise<void> {
-    const newStock = parseInt(input.value, 10);
-    if (Number.isFinite(newStock) && newStock >= 0 && newStock !== product.stock) {
-      await this.facade.updateStock(product.id, newStock);
+    const newStock = Number(input.value);
+    if (Number.isInteger(newStock) && newStock >= 0 && newStock !== product.stock) {
+      const updated=await this.facade.updateStock(product.id, newStock);
+      if(!updated)this.toast.error('No se pudo actualizar el inventario. Revisa permisos o suscripcion.');
       this.filterProducts();
     }
   }

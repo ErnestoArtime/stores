@@ -136,11 +136,22 @@ export class CartService {
   }
 
   add(product: Product, quantity = 1): void {
-    if (quantity <= 0) return;
+    if (!Number.isInteger(quantity) || quantity <= 0) return;
+    this._error.set(null);
     const currentTenant = getTenantId(this._items());
     if (currentTenant && currentTenant !== product.tenantId) {
       // Different tenant: reset cart so catalogs are not mixed.
       this.clear(false);
+    }
+    const currentStore = this._items()[0]?.product.storeId;
+    if (currentStore && currentStore !== product.storeId) {
+      this._error.set('Completa o vacia el carrito antes de comprar en otra sucursal.');
+      return;
+    }
+    const existingQuantity = this._items().find(item => item.product.id === product.id)?.quantity || 0;
+    if (existingQuantity + quantity > product.stock) {
+      this._error.set(`Solo hay ${product.stock} unidades disponibles de ${product.name}.`);
+      return;
     }
     this._items.update((items) => {
       const existing = items.find((i) => i.product.id === product.id);
@@ -166,11 +177,16 @@ export class CartService {
   }
 
   updateQuantity(productId: string, quantity: number): void {
+    if (!Number.isInteger(quantity)) return;
     if (quantity <= 0) {
       this.remove(productId);
       return;
     }
     const before = this._items().find((i) => i.product.id === productId);
+    if (before && quantity > before.product.stock) {
+      this._error.set(`Solo hay ${before.product.stock} unidades disponibles.`);
+      return;
+    }
     this._items.update((items) =>
       items.map((i) => (i.product.id === productId ? { ...i, quantity } : i))
     );

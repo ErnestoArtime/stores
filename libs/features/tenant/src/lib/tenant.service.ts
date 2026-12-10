@@ -12,26 +12,30 @@ export class TenantService {
 
   private readonly _tenant = signal<Tenant>(demoTenant);
   readonly tenant = this._tenant.asReadonly();
+  readonly error = signal<string | null>(null);
+  readonly loaded = signal(false);
 
   constructor() {
     this.applyBranding(demoTenant.branding);
   }
 
-  async loadTenantBySlug(slug?: string): Promise<void> {
+  async loadTenantBySlug(slug?: string, tenantId?: string): Promise<void> {
     const tenantSlug = slug || this.config.tenantSlug;
     if (!this.supabase.configured) {
       return;
     }
 
-    const { data, error } = await this.supabase.client
+    const query = this.supabase.client
       .from('tenants')
-      .select('*, tenant_billing(*)')
-      .eq('slug', tenantSlug)
-      .single();
+      .select('*, tenant_billing(*)');
+    const { data, error } = await (tenantId ? query.eq('id',tenantId) : query.eq('slug',tenantSlug)).single();
 
     if (error || !data) {
-      return;
+      this.error.set('No se pudo cargar la agencia. Verifica su enlace o reintenta.');
+      throw new Error(this.error()!);
     }
+    this.error.set(null);
+    this.loaded.set(true);
 
     const billingRow = data.tenant_billing as unknown as { plan: string; status: string; current_period_end: string | null } | undefined;
 

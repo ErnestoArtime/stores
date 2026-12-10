@@ -2,14 +2,14 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CatalogFacade, ToastService, SupabaseClientService } from '@stores/data-access';
+import { CatalogFacade, ToastService, SupabaseClientService, RUNTIME_CONFIG, StoreImageDirective } from '@stores/data-access';
 import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
 import { Product } from '@stores/domain';
 
 @Component({
   selector: 'admin-product-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AdminShellComponent, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AdminShellComponent, PageHeaderComponent, StoreImageDirective],
   template: `
     <stores-admin-shell [tenant]="facade.tenant()">
       <stores-page-header section="Catalogo" [title]="isEditing() ? 'Editar producto' : 'Nuevo producto'" [hasActions]="true">
@@ -70,7 +70,7 @@ import { Product } from '@stores/domain';
             <label for="image">Imagen del producto</label>
             <input id="image" type="file" accept="image/*" (change)="uploadImage($event)" [disabled]="uploadingImage()" />
             <div *ngIf="uploadingImage()" class="upload-status">Subiendo...</div>
-            <img *ngIf="product.imageUrl" [src]="product.imageUrl" alt="Preview" class="image-preview" />
+            <img *ngIf="product.imageUrl" [storesImage]="product.imageUrl" alt="Preview" class="image-preview" />
           </div>
           <div class="field">
             <label for="status">Estado</label>
@@ -109,6 +109,7 @@ import { Product } from '@stores/domain';
 export class ProductFormPage implements OnInit {
   readonly facade = inject(CatalogFacade);
   private readonly supabase = inject(SupabaseClientService);
+  private readonly config = inject(RUNTIME_CONFIG);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
@@ -166,7 +167,7 @@ export class ProductFormPage implements OnInit {
       if (error) throw error;
 
       const { data } = this.supabase.client.storage.from('products').getPublicUrl(fileName);
-      this.product.imageUrl = data.publicUrl;
+      this.product.imageUrl = this.config.selfHosted ? new URL(data.publicUrl).pathname : data.publicUrl;
       this.toast.success('Imagen subida correctamente');
     } catch {
       this.toast.error('Error al subir la imagen.');
@@ -178,26 +179,29 @@ export class ProductFormPage implements OnInit {
 
   async save(): Promise<void> {
     this.error.set('');
+    if(!this.product.name.trim()||!this.product.sku.trim()||!this.product.categoryId||!this.product.storeId||this.product.price<0||!Number.isInteger(this.product.stock)||this.product.stock<0){this.error.set('Completa nombre, SKU, categoria, sucursal, precio y stock valido.');return;}
     this.saving.set(true);
 
     try {
       if (this.isEditing()) {
-        await this.facade.updateProduct(this.productId, {
+        const result = await this.facade.updateProduct(this.productId, {
           ...this.product,
           tenantId: this.facade.tenant().id
         });
+        if(!result)throw new Error('No se pudo actualizar el producto. Verifica permisos y datos.');
         this.toast.success('Producto actualizado correctamente.');
       } else {
-        await this.facade.createProduct({
+        const result = await this.facade.createProduct({
           ...this.product,
           tenantId: this.facade.tenant().id,
           tags: []
         });
+        if(!result)throw new Error('No se pudo crear el producto. Verifica SKU, sucursal, categoria y limite del plan.');
         this.toast.success('Producto creado correctamente.');
       }
       this.router.navigate(['/catalog/products']);
-    } catch {
-      this.error.set('Error al guardar el producto.');
+    } catch (error) {
+      this.error.set(error instanceof Error?error.message:'Error al guardar el producto.');
       this.toast.error('Error al guardar el producto.');
     } finally {
       this.saving.set(false);

@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { StaffRole } from '@stores/domain';
 import { AuthService } from './auth.service';
+import { CatalogFacade } from './catalog.facade';
 
 export const authGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
@@ -12,7 +13,7 @@ export const authGuard: CanActivateFn = () => {
       return true;
     }
 
-    return router.createUrlTree(['/login']);
+    return router.createUrlTree(['/login'], {queryParams:{returnUrl:'/checkout'}});
   });
 };
 
@@ -25,24 +26,26 @@ export const storefrontAuthGuard: CanActivateFn = () => {
       return true;
     }
 
-    return router.createUrlTree(['/login']);
+    return router.createUrlTree(['/login'], {queryParams:{returnUrl:'/checkout'}});
   });
 };
 
 export const adminGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
+  const facade = inject(CatalogFacade);
 
-  return auth.waitUntilReady().then(() => {
+  return auth.waitUntilReady().then(async () => {
     if (!auth.isAuthenticated()) {
       return router.createUrlTree(['/login']);
     }
 
     if (auth.isStaff()) {
+      await facade.ensureAdminReady(auth.profile()!.tenantId);
       return true;
     }
 
-    return router.createUrlTree(['/login']);
+    return router.createUrlTree(['/onboarding']);
   });
 };
 
