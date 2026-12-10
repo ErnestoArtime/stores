@@ -1,16 +1,17 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Promotion, LoyaltyTier, CustomerSegment, demoPromotions, demoLoyaltyTiers, demoSegments } from '@stores/domain';
-import { SupabaseClientService } from '@stores/data-access';
+import { SupabaseClientService, RUNTIME_CONFIG } from '@stores/data-access';
 import { TenantService } from '@stores/features/tenant';
 
 @Injectable({ providedIn: 'root' })
 export class MarketingService {
   private readonly supabase = inject(SupabaseClientService);
   private readonly tenantService = inject(TenantService);
+  private readonly config = inject(RUNTIME_CONFIG);
 
-  private readonly _promotions = signal<Promotion[]>(demoPromotions);
-  private readonly _loyaltyTiers = signal<LoyaltyTier[]>(demoLoyaltyTiers);
-  private readonly _segments = signal<CustomerSegment[]>(demoSegments);
+  private readonly _promotions = signal<Promotion[]>(this.supabase.configured ? [] : demoPromotions);
+  private readonly _loyaltyTiers = signal<LoyaltyTier[]>(this.supabase.configured ? [] : demoLoyaltyTiers);
+  private readonly _segments = signal<CustomerSegment[]>(this.supabase.configured ? [] : demoSegments);
   private readonly _loading = signal(false);
   private readonly _error = signal<string | null>(null);
 
@@ -29,11 +30,11 @@ export class MarketingService {
     this._error.set(null);
 
     const tenantId = this.tenantService.tenant().id;
-    const { data, error } = await this.supabase.client
+    const query = this.supabase.client
       .from('promotions')
       .select('*')
-      .eq('tenant_id', tenantId)
-      .eq('active', true);
+      .eq('tenant_id', tenantId);
+    const {data,error}=await (this.config.app==='admin'?query:query.eq('active',true).lte('starts_at',new Date().toISOString()).gte('ends_at',new Date().toISOString()));
 
     if (error || !data) {
       this._error.set(error?.message ?? 'Error cargando promociones');

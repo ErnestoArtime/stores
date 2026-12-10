@@ -1,0 +1,60 @@
+<ion-header class="storefront-header">
+  <div class="store-header">
+    <a class="brand-link" routerLink="/">{{ facade.tenant().name }}</a>
+    <nav class="header-actions" aria-label="Tu cuenta y pedido">
+      <a routerLink="/login" aria-label="Mi cuenta">Cuenta</a>
+      <a class="cart-link" routerLink="/checkout" [attr.aria-label]="'Ver pedido, ' + cart.count() + ' productos'"><ion-icon name="bag-handle-outline" aria-hidden="true"></ion-icon><span>{{ cart.count() }}</span></a>
+    </nav>
+  </div>
+</ion-header>
+
+<ion-content>
+  <section class="hero">
+    <div class="hero__copy">
+      <h1>Elige tus productos.</h1>
+      <p>Explora el catálogo y coordina tu entrega con la tienda.</p>
+      <div class="hero__actions">
+        <label class="search-field"><span>Buscar en la tienda</span><span class="search-input"><ion-icon name="search-outline" aria-hidden="true"></ion-icon><input type="search" placeholder="Nombre o referencia" [value]="search()" (input)="search.set($any($event.target).value)" /></span></label>
+        <stores-choice label="Comprar en" [options]="storeChoices" [ngModel]="storeId()" (ngModelChange)="storeId.set($event)"></stores-choice>
+      </div>
+      <a class="support-link" *ngIf="facade.tenant().supportWhatsapp" [href]="supportUrl()" target="_blank" rel="noreferrer">Hablar con la tienda ↗</a>
+    </div>
+    <div class="hero__image" role="img" aria-label="Imagen de la tienda" [style.background-image]="'url(' + facade.tenant().branding.heroImageUrl + ')'">
+      <span>Catálogo de {{ facade.tenant().name }}</span>
+    </div>
+  </section>
+
+  <main class="shell">
+    <div class="category-strip" role="group" aria-label="Categorías">
+      <button type="button" [class.selected]="categoryId() === ''" [attr.aria-pressed]="categoryId() === ''" (click)="categoryId.set('')">Todos</button>
+      <button type="button" *ngFor="let category of facade.categories()" [class.selected]="categoryId() === category.id" [attr.aria-pressed]="categoryId() === category.id" (click)="categoryId.set(category.id)">{{ category.name }}</button>
+    </div>
+
+    <section class="value-grid" aria-label="Beneficios" *ngIf="facade.features().promotions || facade.features().loyalty">
+      <article *ngIf="loyaltyPoints() !== null"><h3>{{ loyaltyPoints() }} puntos</h3><p>Tus puntos se acumulan al recibir tus compras.</p></article>
+      <ng-container *ngIf="facade.features().promotions"><article *ngFor="let promo of facade.promotions()"><span>{{ promo.code }}</span><h3>{{ promo.title }}</h3><p>{{ promo.description }}</p></article></ng-container>
+      <article *ngIf="facade.features().loyalty && facade.loyaltyTiers().length > 0"><h3>{{ facade.loyaltyTiers()[0].name }}</h3><p>{{ facade.loyaltyTiers()[0].perks.join(' · ') }}</p></article>
+    </section>
+
+    <header class="section-heading"><h2>Nuestras sucursales</h2><p>Encuentra tu punto de compra.</p></header>
+    <section class="stores-grid">
+      <article class="store-card" *ngFor="let store of facade.stores()">
+        <img [storesImage]="store.coverUrl" [alt]="store.name" width="640" height="320" loading="lazy" />
+        <div class="store-card__body"><div class="store-card__title"><h3>{{ store.name }}</h3><span class="open-label" *ngIf="store.openNow">Abierta</span></div><p>{{ store.address }} · {{ store.municipality }}</p><span class="delivery-time" *ngIf="facade.features().delivery"><ion-icon name="time-outline" aria-hidden="true"></ion-icon> {{ store.deliveryMinutes }} min estimados</span></div>
+      </article>
+    </section>
+
+    <header class="section-heading catalog-heading"><div><h2>En el catálogo</h2><p>Productos con inventario disponible.</p></div><button class="btn" type="button" (click)="search.set(''); categoryId.set(''); storeId.set('')">Ver todos</button></header>
+    <section class="product-grid" aria-label="Productos">
+      <article class="product-card" *ngFor="let product of visibleProducts()">
+        <img [storesImage]="product.imageUrl" [alt]="product.name" width="480" height="480" loading="lazy" />
+        <div class="product-card__body"><span class="product-unit">{{ product.unit }}</span><h3>{{ product.name }}</h3><p>{{ product.description }}</p><div class="product-card__footer"><strong>{{ product.price | storeMoney: facade.tenant().currency }}</strong><button class="btn btn-primary" type="button" (click)="add(product)" [disabled]="product.stock === 0">{{ product.stock > 0 ? 'Agregar' : 'Agotado' }}<span aria-hidden="true" *ngIf="product.stock > 0">+</span></button></div></div>
+      </article>
+    </section>
+    <div class="empty-state" *ngIf="visibleProducts().length === 0"><h3>No encontramos productos</h3><p>Prueba otro término o quita los filtros.</p><button class="btn" type="button" (click)="search.set(''); categoryId.set(''); storeId.set('')">Quitar filtros</button></div>
+
+    <ng-container *ngIf="facade.features().delivery"><header class="section-heading"><h2>Tu zona de entrega</h2><p>Consulta la tarifa antes de confirmar.</p></header><section class="zones"><article *ngFor="let zone of facade.deliveryZones()"><div><strong>{{ zone.name }}</strong><small>{{ zone.etaMinutes }} min estimados<span *ngIf="zone.municipalities.length"> · {{ zone.municipalities.join(', ') }}</span></small></div><span>{{ zone.fee | storeMoney: facade.tenant().currency }}</span></article><p *ngIf="facade.deliveryZones().length === 0">La tienda todavía no tiene zonas de entrega disponibles.</p></section></ng-container>
+  </main>
+</ion-content>
+
+<ion-footer class="order-footer"><aside class="checkout" aria-label="Resumen del pedido"><div><p>{{ cart.count() }} {{ cart.count() === 1 ? 'producto' : 'productos' }} en tu pedido</p><strong>{{ cart.subtotal() | storeMoney: facade.tenant().currency }}</strong><small *ngIf="facade.features().delivery">Envío al confirmar</small></div><button class="btn btn-primary" type="button" [disabled]="cart.isEmpty()" routerLink="/checkout">Ver pedido <span aria-hidden="true">→</span></button></aside></ion-footer>

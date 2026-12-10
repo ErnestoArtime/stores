@@ -9,6 +9,7 @@ interface MockSupabase {
   client: {
     auth: {
       getSession: () => Promise<{ data: { session: Session | null }; error: Error | null }>;
+      getUser: () => Promise<{ data: { user: User | null }; error: Error | null }>;
       onAuthStateChange: (_callback: (event: string, session: Session | null) => void) => { data: { subscription: { unsubscribe: () => void } } };
       signInWithPassword: (_credentials: { email: string; password: string }) => Promise<{ error: Error | null }>;
       signInWithOtp: (_credentials: { email: string }) => Promise<{ error: Error | null }>;
@@ -30,6 +31,7 @@ function createMockSupabase(): MockSupabase {
     client: {
       auth: {
         getSession: async () => ({ data: { session: null }, error: null }),
+        getUser: async () => ({ data: { user: null }, error: null }),
         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
         signInWithPassword: async () => ({ error: null }),
         signInWithOtp: async () => ({ error: null }),
@@ -107,11 +109,49 @@ describe('AuthService', () => {
     expect(calledWith).toEqual({ email: 'test@example.com', password: 'password' });
   });
 
+  it('keeps the loaded profile when the initial session callback is delivered', async () => {
+    const user={id:'owner-initial',email:'owner@example.com'} as User;
+    const session={user,access_token:'token'} as Session;
+    mockSupabase.client.auth.getSession=async()=>({data:{session},error:null});
+    mockSupabase.client.from=(table:string)=>({select:()=>({eq:()=>({single:async()=>({
+      data:table==='profiles'?{id:user.id,tenant_id:'agency',full_name:'Owner',email:user.email,role:'owner',active:true}:null,error:null
+    })})})});
+    const service=createService();await service.waitUntilReady();
+    expect(service.isStaff()).toBe(true);
+    onAuthStateChangeCallback?.('INITIAL_SESSION',session);
+    expect(service.isStaff()).toBe(true);
+    expect(service.profile()?.tenantId).toBe('agency');
+  });
+
   it('should return error when sign in fails', async () => {
     const service = createService();
     mockSupabase.client.auth.signInWithPassword = async () => ({ error: new Error('Invalid credentials') });
     const result = await service.signInWithEmail('test@example.com', 'password');
     expect(result.error).toBe('Invalid credentials');
+  });
+
+  it('should create an owner session in demo mode', async () => {
+    mockSupabase.configured = false;
+    const service = createService();
+    await service.waitUntilReady();
+
+    const result = await service.signInWithEmail('demo@stores.cu', 'demo1234');
+
+    expect(result.error).toBeUndefined();
+    expect(service.isAuthenticated()).toBe(true);
+    expect(service.isStaff()).toBe(true);
+    expect(service.profile()?.role).toBe('owner');
+  });
+
+  it('should reject incomplete demo credentials', async () => {
+    mockSupabase.configured = false;
+    const service = createService();
+    await service.waitUntilReady();
+
+    const result = await service.signInWithEmail('', '');
+
+    expect(result.error).toBe('Ingresa correo y contrasena');
+    expect(service.isAuthenticated()).toBe(false);
   });
 
   it('should sign in with OTP', async () => {

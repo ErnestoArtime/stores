@@ -1,0 +1,13 @@
+services:
+  store:
+    volumes:
+      - /home/ernesto/proyectos/stores/deploy/web.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [default, stores]
+  store-admin:
+    volumes:
+      - /home/ernesto/proyectos/stores/deploy/web.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [default, stores]
+networks:
+  stores:
+    external: true
+    name: stores_backend

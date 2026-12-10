@@ -32,13 +32,6 @@ type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
 type NotificationChannel = 'whatsapp' | 'email' | 'push' | 'telegram';
 
-type NotificationPayload = {
-  tenantId: string;
-  channel: NotificationChannel;
-  eventKey: string;
-  recipient: string;
-  variables?: Record<string, string>;
-};
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -178,13 +171,13 @@ async function canNotifyTenant(req: Request, serviceRoleKey: string, supabaseUrl
   // Active staff members of the tenant are authorized
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id')
+    .select('id, role')
     .eq('id', authData.user.id)
     .eq('tenant_id', tenantId)
     .eq('active', true)
     .single();
 
-  return !!profile;
+  return !!profile && ['owner','manager','dispatch'].includes(profile.role);
 }
 
 export async function handleRequest(req: Request, deps: { supabase: SupabaseClient }): Promise<Response> {
@@ -284,7 +277,7 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
   // Log notification event
   await supabase.from('audit_events').insert({
     tenant_id: payload.tenantId,
-    event_type: 'notification_sent',
+    action: 'notification_sent',
     entity_type: payload.channel,
     metadata: {
       event_key: payload.eventKey,
@@ -308,7 +301,7 @@ export async function handleRequest(req: Request, deps: { supabase: SupabaseClie
   );
 }
 
-Deno.serve(async (req) => {
+if(import.meta.main) Deno.serve(async (req) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const supabase = createClient(supabaseUrl, serviceRoleKey);

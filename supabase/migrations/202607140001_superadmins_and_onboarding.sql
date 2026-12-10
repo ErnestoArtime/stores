@@ -7,10 +7,6 @@ create table if not exists public.superadmins (
 
 alter table public.superadmins enable row level security;
 
-create policy "Superadmins can read superadmins"
-  on public.superadmins for select
-  using (public.is_superadmin());
-
 create or replace function public.is_superadmin()
 returns boolean
 language sql
@@ -20,6 +16,10 @@ set search_path = public
 as $$
   select exists (select 1 from public.superadmins where id = (select auth.uid()));
 $$;
+
+create policy "Superadmins can read superadmins"
+  on public.superadmins for select
+  using (public.is_superadmin());
 
 -- Superadmins can manage tenants and billing
 create policy "Superadmins can manage tenants"

@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, OnInit } from '@angular/core';
-import { CatalogFacade } from '@stores/data-access';
+import { CatalogFacade, StoreImageDirective } from '@stores/data-access';
 import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
 import { ORDER_STATUS_LABELS, MoneyPipe } from '@stores/ui';
+import { RouterLink } from '@angular/router';
 
 function computeMaxRevenue(revenueByDay: { value: number }[]): number {
   const values = revenueByDay.map((d) => d.value);
@@ -27,13 +28,13 @@ function computeStatusBreakdown(
 @Component({
   selector: 'admin-dashboard',
   standalone: true,
-  imports: [CommonModule, MoneyPipe, AdminShellComponent, PageHeaderComponent],
+  imports: [CommonModule, RouterLink, MoneyPipe, AdminShellComponent, PageHeaderComponent, StoreImageDirective],
   template: `
     <stores-admin-shell [tenant]="facade.tenant()">
       <stores-page-header section="Dashboard" title="Control diario de tienda y delivery" [hasActions]="true">
         <div actions>
-          <button type="button">Nuevo producto</button>
-          <button type="button" class="primary">Crear pedido</button>
+          <button type="button" routerLink="/catalog/products/new">Nuevo producto</button>
+          <button type="button" class="primary" routerLink="/orders">Ver pedidos</button>
         </div>
       </stores-page-header>
 
@@ -55,9 +56,9 @@ function computeStatusBreakdown(
           <small>{{ kpis.lowStockProducts }} en bajo stock</small>
         </article>
         <article>
-          <span>SLA delivery</span>
+          <span>Entrega estimada</span>
           <strong>{{ kpis.deliverySlaMinutes }} min</strong>
-          <small>Promedio movil</small>
+          <small>Configuracion de sucursales</small>
         </article>
         <article>
           <span>Ticket promedio</span>
@@ -159,7 +160,7 @@ function computeStatusBreakdown(
             </div>
           </div>
           <div class="branch" *ngFor="let store of facade.stores()">
-            <img [src]="store.coverUrl" [alt]="store.name" />
+            <img [storesImage]="store.coverUrl" [alt]="store.name" />
             <div>
               <strong>{{ store.name }}</strong>
               <small>{{ store.municipality }} · {{ store.deliveryMinutes }} min</small>
@@ -176,7 +177,7 @@ function computeStatusBreakdown(
             </div>
           </div>
           <div class="inventory" *ngFor="let product of facade.products()">
-            <img [src]="product.imageUrl" [alt]="product.name" />
+            <img [storesImage]="product.imageUrl" [alt]="product.name" />
             <div>
               <strong>{{ product.name }}</strong>
               <small>{{ product.sku }} · {{ product.unit }}</small>
@@ -242,7 +243,7 @@ function computeStatusBreakdown(
               <p>Importacion masiva</p>
               <h2>Preview CSV de productos</h2>
             </div>
-            <button type="button">Subir archivo</button>
+            <button type="button" routerLink="/catalog/products">Importar archivo</button>
           </div>
           <div class="import-summary">
             <strong>{{ csvPreview.validRows }} filas validas</strong>
@@ -294,7 +295,7 @@ export class DashboardPage implements OnInit {
 
   constructor(readonly facade: CatalogFacade) {
     this.csvPreview = facade.previewProductCsv(
-      'sku,name,price,stock,unit\nALM-010,Frijoles negros,950,42,2 lb\nASE-088,Jabon de lavar,320,0,unidad\nBAD,,xx,-1,unidad'
+      'sku,name,price,stock,unit'
     );
   }
 

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { CatalogFacade } from '@stores/data-access';
+import { CatalogFacade, SupabaseClientService, ToastService, StoreImageDirective } from '@stores/data-access';
 import { AdminShellComponent, PageHeaderComponent } from '@stores/shared/shell';
 import { Product } from '@stores/domain';
 import { MoneyPipe } from '@stores/ui';
@@ -10,7 +10,7 @@ import { MoneyPipe } from '@stores/ui';
 @Component({
   selector: 'admin-products',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, MoneyPipe, AdminShellComponent, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, RouterLink, MoneyPipe, AdminShellComponent, PageHeaderComponent, StoreImageDirective],
   template: `
     <stores-admin-shell [tenant]="facade.tenant()">
       <stores-page-header section="Catalogo" title="Productos" [hasActions]="true">
@@ -18,6 +18,18 @@ import { MoneyPipe } from '@stores/ui';
           <button type="button" routerLink="/catalog/products/new" class="primary">Nuevo producto</button>
         </div>
       </stores-page-header>
+
+      <section class="panel" *ngIf="facade.features().import">
+        <h2>Importar catalogo CSV</h2>
+        <p>Cabecera: sku,name,price,stock,unit. Los SKU existentes se actualizan. Hasta 500 productos por archivo.</p>
+        <input type="file" accept=".csv,text/csv" (change)="readCsv($event)" aria-label="Archivo CSV de productos" />
+        <select [(ngModel)]="importStoreId" aria-label="Sucursal destino"><option value="">Selecciona sucursal</option><option *ngFor="let store of facade.stores()" [value]="store.id">{{ store.name }}</option></select>
+        <div *ngIf="preview">
+          <p>{{ preview.validRows }} filas validas · {{ preview.issues.length }} incidencias</p>
+          <p class="import-error" *ngFor="let issue of preview.issues">Fila {{ issue.row }}: {{ issue.message }}</p>
+          <button class="primary" (click)="importCsv()" [disabled]="importing() || !importStoreId || preview.issues.length > 0 || preview.products.length === 0">{{ importing() ? 'Importando…' : 'Confirmar importacion' }}</button>
+        </div>
+      </section>
 
         <section class="filters">
           <input
@@ -50,7 +62,7 @@ import { MoneyPipe } from '@stores/ui';
             <tbody>
               <tr *ngFor="let product of filteredProducts()">
                 <td>
-                  <img [src]="product.imageUrl" [alt]="product.name" class="product-thumb" />
+                  <img [storesImage]="product.imageUrl" [alt]="product.name" class="product-thumb" />
                 </td>
                 <td>
                   <strong>{{ product.name }}</strong>
@@ -110,6 +122,29 @@ import { MoneyPipe } from '@stores/ui';
   `]
 })
 export class ProductsPage {
+  private readonly supabase = inject(SupabaseClientService);
+  private readonly toast = inject(ToastService);
+  readonly importing = signal(false);
+  importStoreId = '';
+  preview: ReturnType<CatalogFacade['previewProductCsv']> | null = null;
+
+  async readCsv(event: Event): Promise<void> {
+    const file=(event.target as HTMLInputElement).files?.[0];
+    if(!file)return;
+    if(file.size>1024*1024){this.toast.error('El archivo no puede superar 1 MB.');return;}
+    this.preview=this.facade.previewProductCsv(await file.text());
+    if(this.preview.products.length>500){this.toast.error('Importa hasta 500 productos por archivo.');this.preview=null;}
+  }
+  async importCsv():Promise<void>{
+    if(!this.preview||this.preview.issues.length||!this.importStoreId||this.importing())return;
+    this.importing.set(true);
+    try{
+      const {data,error}=await this.supabase.client.functions.invoke('process-product-import',{body:{tenant_id:this.facade.tenant().id,store_id:this.importStoreId,rows:this.preview.products}});
+      if(error){const detail=await error.context?.json?.().catch(()=>null);throw new Error(detail?.error||error.message);}
+      this.toast.success(`${data.imported} creados y ${data.updated} actualizados`);
+      await this.facade.loadProducts();await this.facade.loadCategories();this.filterProducts();this.preview=null;
+    }catch(e){this.toast.error(e instanceof Error?e.message:'No se pudo importar');}finally{this.importing.set(false);}
+  }
   readonly facade = inject(CatalogFacade);
   private readonly router = inject(Router);
 

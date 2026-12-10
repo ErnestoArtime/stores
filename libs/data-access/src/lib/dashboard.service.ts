@@ -147,7 +147,7 @@ export class DashboardService {
     const today = startOfDay(referenceDate);
 
     const todayOrders = all.filter((o) => isSameDay(new Date(o.placedAt), today));
-    const todayRevenue = todayOrders.reduce((sum, o) => sum + o.total, 0);
+    const todayRevenue = todayOrders.filter(order => order.status !== 'cancelled').reduce((sum, o) => sum + o.total, 0);
 
     const openStatuses: OrderStatus[] = ['placed', 'confirmed', 'picking', 'on_route'];
     const openOrders = all.filter((o) => openStatuses.includes(o.status)).length;
@@ -159,7 +159,7 @@ export class DashboardService {
       : 0;
 
     const customerNames = new Map<string, number>();
-    for (const order of all) {
+    for (const order of all.filter(order => order.status !== 'cancelled')) {
       const count = customerNames.get(order.customerName) ?? 0;
       customerNames.set(order.customerName, count + 1);
     }
@@ -195,7 +195,7 @@ export class DashboardService {
     });
     const revenueByDay = last7Days.map((day) => {
       const value = all
-        .filter((o) => isSameDay(new Date(o.placedAt), day))
+        .filter((o) => o.status !== 'cancelled' && isSameDay(new Date(o.placedAt), day))
         .reduce((sum, o) => sum + o.total, 0);
       return {
         label: day.toLocaleDateString('es-ES', { weekday: 'short' }),

@@ -28,7 +28,7 @@ import { OnboardingService } from '@stores/features/tenant';
         <div class="field">
           <label>Slug (URL unica)</label>
           <input [(ngModel)]="form.slug" (blur)="form.slug = slugify(form.slug)" placeholder="mercado-habana" />
-          <small>Tu tienda estara en /t/{{ form.slug }}</small>
+          <small>Enlace de la tienda: ?tenant={{ form.slug }}</small>
         </div>
 
         <div class="field">
@@ -99,7 +99,7 @@ export class OnboardingPage {
   plans = [
     { key: 'starter', label: 'Starter', description: 'Hasta 100 productos, 1 sucursal y 500 pedidos/mes.' },
     { key: 'growth', label: 'Growth', description: 'Hasta 1,000 productos, 5 sucursales y 5,000 pedidos/mes.' },
-    { key: 'enterprise', label: 'Enterprise', description: 'Todo ilimitado con analytics y soporte prioritario.' }
+    { key: 'enterprise', label: 'Enterprise', description: '10,000 productos, 50 sucursales y 100,000 pedidos/mes. Prueba de 14 dias.' }
   ];
 
   slugify(value: string): string {

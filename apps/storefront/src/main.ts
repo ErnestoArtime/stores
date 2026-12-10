@@ -16,6 +16,7 @@ import {
 } from 'ionicons/icons';
 import { AppComponent } from './app/app.component';
 import { appConfig } from './app/app.config';
+import { showStartupError } from '@stores/data-access';
 
 addIcons({
   bagHandleOutline,
@@ -32,4 +33,7 @@ addIcons({
   timeOutline
 });
 
-bootstrapApplication(AppComponent, appConfig).catch((err) => console.error(err));
+bootstrapApplication(AppComponent, appConfig).catch((err) => {
+  console.error(err);
+  showStartupError();
+});

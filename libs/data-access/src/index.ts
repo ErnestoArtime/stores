@@ -1,4 +1,7 @@
 export * from './lib/app-config';
+export * from './lib/startup-error';
+export * from './lib/store-image.directive';
+export * from './lib/store-choice.component';
 export * from './lib/auth.guard';
 export * from './lib/auth.service';
 export * from './lib/dashboard.service';

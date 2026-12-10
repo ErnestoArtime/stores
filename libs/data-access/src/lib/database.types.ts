@@ -613,6 +613,17 @@ export type Database = {
     };
     Views: {};
     Functions: {
+      get_my_loyalty: {Args:{p_tenant:string};Returns:Json};
+      configure_subscription: {
+        Args: {p_tenant:string;p_plan:string;p_status:string;p_limits:Json;p_features:Json;p_period_end?:string|null};
+        Returns: undefined;
+      };
+      create_delivery_route: {
+        Args: {p_tenant:string;p_courier:string;p_zone:string;p_orders:string[]};
+        Returns: string;
+      };
+      place_order: {Args:{payload:Json};Returns:Json};
+      import_products: {Args:{payload:Json};Returns:Json};
       current_profile_has_role: {
         Args: { target_tenant_id: string; allowed_roles: Database['public']['Enums']['staff_role'][] };
         Returns: boolean;

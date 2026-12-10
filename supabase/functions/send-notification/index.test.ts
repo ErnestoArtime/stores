@@ -1,4 +1,4 @@
-import { assertEquals } from 'https://deno.land/std@0.177.0/testing/asserts.ts';
+import { strictEqual as assertEquals } from 'node:assert';
 import { handleRequest } from './index.ts';
 
 function createRequest(body: unknown, method = 'POST', token = 'service-role-token'): Request {

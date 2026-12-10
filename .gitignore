@@ -49,3 +49,9 @@ Thumbs.db
 .nx/migrate-runs
 .claude/worktrees
 .claude/settings.local.json
+deploy/backups/
+deploy/operator-credentials.json
+deploy/verification-*.json
+
+# Local database role bootstrap (never publish)
+deploy/roles.sql

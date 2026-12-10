@@ -1,0 +1,185 @@
+name: stores
+x-logging: &logging
+  driver: local
+  options: {max-size: 10m, max-file: "3"}
+services:
+  db:
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run npm run vps:init}
+      POSTGRES_DB: postgres
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXP: 3600
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - pg-config:/etc/postgresql-custom
+      - ./roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-stores-roles.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 1g
+  auth:
+    image: supabase/gotrue:v2.197.0
+    restart: unless-stopped
+    logging: *logging
+    depends_on: {db: {condition: service_healthy}}
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${PUBLIC_URL}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_SITE_URL: ${PUBLIC_URL}
+      GOTRUE_URI_ALLOW_LIST: ${AUTH_REDIRECT_URLS:-http://localhost:8102/**,http://localhost:8103/**}
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-soporte@stores.local}
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-mail}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-1025}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_SENDER_NAME: Stores
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+    mem_limit: 256m
+  rest:
+    image: postgrest/postgrest:v14.18
+    restart: unless-stopped
+    logging: *logging
+    depends_on: {db: {condition: service_healthy}}
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public,storage
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_DB_MAX_ROWS: 1000
+    mem_limit: 192m
+  storage:
+    image: supabase/storage-api:v1.81.0
+    restart: unless-stopped
+    logging: *logging
+    depends_on: {db: {condition: service_healthy}, rest: {condition: service_started}}
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      POSTGREST_URL: http://rest:3000
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      FILE_SIZE_LIMIT: 10485760
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: stores
+      REGION: local
+      GLOBAL_S3_BUCKET: stores
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+    volumes: [storage-data:/var/lib/storage]
+    mem_limit: 384m
+  mail:
+    image: axllent/mailpit:v1.27.10
+    restart: unless-stopped
+    logging: *logging
+    ports: ["127.0.0.1:8144:8025"]
+    volumes: [mail-data:/data]
+    environment: {MP_DATABASE: /data/mailpit.db, MP_MAX_MESSAGES: 500}
+    mem_limit: 96m
+  api:
+    image: node:22-alpine
+    restart: unless-stopped
+    logging: *logging
+    working_dir: /app
+    command: [node, deploy/api.mjs]
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      TENANT_SLUG: ${TENANT_SLUG:-demo-market}
+      SMTP_CONFIGURED: ${SMTP_CONFIGURED:-false}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+    volumes: [./api.mjs:/app/deploy/api.mjs:ro]
+    depends_on: [rest, auth]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      retries: 5
+    mem_limit: 128m
+  gateway:
+    image: nginx:1.28.0-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports: ["127.0.0.1:8140:80"]
+    volumes: [./gateway.conf:/etc/nginx/conf.d/default.conf:ro]
+    depends_on: [api, rest, auth, storage]
+    networks:
+      default:
+        aliases: [stores-api]
+    mem_limit: 96m
+  platform:
+    image: nginx:1.28.0-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports: ["127.0.0.1:8142:80"]
+    volumes:
+      - ../dist/apps/superadmin:/usr/share/nginx/html:ro
+      - ./web.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [gateway]
+    mem_limit: 96m
+  storefront:
+    profiles: [standalone]
+    image: nginx:1.28.0-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports: ["127.0.0.1:8102:80"]
+    volumes:
+      - ../dist/apps/storefront/browser:/usr/share/nginx/html:ro
+      - ./web.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [gateway]
+    mem_limit: 96m
+  admin:
+    profiles: [standalone]
+    image: nginx:1.28.0-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports: ["127.0.0.1:8103:80"]
+    volumes:
+      - ../dist/apps/admin/browser:/usr/share/nginx/html:ro
+      - ./web.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [gateway]
+    mem_limit: 96m
+  backup:
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: [/bin/sh, /backup.sh]
+    user: "0:0"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_UID: ${BACKUP_UID:-1000}
+      BACKUP_GID: ${BACKUP_GID:-1000}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - storage-data:/storage:ro
+    depends_on: {db: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD-SHELL, "test -s /backups/last-success && test -n \"$$(find /backups -name last-success -mmin -1500 -print)\""]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    mem_limit: 128m
+volumes:
+  pg-data:
+  pg-config:
+  storage-data:
+  mail-data:
+networks:
+  default:
+    name: stores_backend

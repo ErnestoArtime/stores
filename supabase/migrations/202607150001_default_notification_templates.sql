@@ -4,7 +4,7 @@
 insert into public.notification_templates (tenant_id, channel, event_key, title, body, active)
 select
   t.id as tenant_id,
-  c.channel,
+  c.channel::public.notification_channel,
   c.event_key,
   c.title,
   c.body,
@@ -21,6 +21,6 @@ where not exists (
   select 1
   from public.notification_templates nt
   where nt.tenant_id = t.id
-    and nt.channel = c.channel
+    and nt.channel = c.channel::public.notification_channel
     and nt.event_key = c.event_key
 );

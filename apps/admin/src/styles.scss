@@ -12,3 +12,12 @@ body {
 button {
   font-family: inherit;
 }
+
+stores-admin-shell .panel { min-width: 0; max-width: 100%; overflow-x: auto; }
+stores-admin-shell table { font-variant-numeric: tabular-nums; }
+stores-admin-shell .filters { min-width: 0; flex-wrap: wrap; }
+stores-admin-shell .filters input, stores-admin-shell .filters select { min-width: 0; max-width: 100%; }
+stores-admin-shell button, stores-admin-shell nav a { white-space: nowrap; }
+@media (max-width: 600px) {
+  stores-admin-shell .filters > input, stores-admin-shell .filters > select { flex-basis: 100%; }
+}

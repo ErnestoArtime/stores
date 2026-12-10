@@ -27,6 +27,7 @@
       },
       "configurations": {
         "production": {
+          "fileReplacements": [{"replace":"apps/admin/src/environments/environment.ts","with":"apps/admin/src/environments/environment.prod.ts"}],
           "budgets": [
             {
               "type": "initial",

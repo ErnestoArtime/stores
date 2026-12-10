@@ -11,6 +11,7 @@ const DEFAULT_NAV_ITEMS: NavItem[] = [
   { label: 'Categorias', path: '/catalog/categories' },
   { label: 'Sucursales', path: '/stores' },
   { label: 'Inventario', path: '/inventory' },
+  { label: 'Pedidos', path: '/orders' },
   { label: 'Delivery', path: '/dispatch', features: ['dispatch'] },
   { label: 'Clientes', path: '/customers', features: ['promotions', 'loyalty'] },
   { label: 'Configuracion', path: '/settings' }
@@ -50,9 +51,12 @@ const DEFAULT_NAV_ITEMS: NavItem[] = [
     <stores-toast-container></stores-toast-container>
   `,
   styles: [`
+    :host { display: block; min-width: 0; max-width: 100%; }
+
     .layout {
       display: grid;
       grid-template-columns: 260px minmax(0, 1fr);
+      min-width: 0;
       min-height: 100vh;
     }
 
@@ -63,6 +67,7 @@ const DEFAULT_NAV_ITEMS: NavItem[] = [
       padding: 22px;
       color: white;
       background: #111827;
+      min-width: 0;
     }
 
     .brand {
@@ -102,6 +107,7 @@ const DEFAULT_NAV_ITEMS: NavItem[] = [
       padding: 11px 12px;
       border-radius: 8px;
       text-decoration: none;
+      white-space: nowrap;
     }
 
     nav a.active {
@@ -111,21 +117,31 @@ const DEFAULT_NAV_ITEMS: NavItem[] = [
 
     main {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 22px;
+      min-width: 0;
       padding: 24px;
     }
 
     @media (max-width: 980px) {
       .layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .sidebar {
         position: static;
         height: auto;
       }
       nav {
-        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
       }
+    }
+
+    @media (max-width: 520px) {
+      .sidebar { padding: 18px; }
+      .brand { margin-bottom: 18px; }
+      nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+      nav a { padding: 9px 10px; }
+      main { gap: 18px; padding: 18px; }
     }
   `]
 })
