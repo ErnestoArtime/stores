@@ -3,7 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonHeader } from '@ionic/angular/standalone';
-import { AuthService, CartService, CatalogFacade, SupabaseClientService, StoreImageDirective, StoreChoiceComponent } from '@stores/data-access';
+import { CartService, CatalogFacade, SupabaseClientService, StoreImageDirective, StoreChoiceComponent, parseCheckoutReceipt } from '@stores/data-access';
 import { MoneyPipe } from '@stores/ui';
 
 @Component({
@@ -16,7 +16,6 @@ export class CheckoutPage {
   readonly cart = inject(CartService);
   readonly facade = inject(CatalogFacade);
   private readonly router = inject(Router);
-  private readonly auth = inject(AuthService);
   private readonly supabase = inject(SupabaseClientService);
 
   customerName = '';
@@ -169,13 +168,18 @@ export class CheckoutPage {
         return;
       }
 
-      this.orderCode.set(data?.code || 'N/A');
-      this.confirmedTotal.set(data?.total ?? null);
+      const receipt = parseCheckoutReceipt(data);
+      if (!receipt) {
+        this.error.set('No pudimos confirmar tu pedido. Conservamos tus datos y el carrito: puedes reintentar sin crear otro pedido.');
+        return;
+      }
+      this.orderCode.set(receipt.code);
+      this.confirmedTotal.set(receipt.total);
       this.orderCreated.set(true);
       this.cart.clear();
       sessionStorage.removeItem('stores-checkout-key');
     } catch {
-      this.error.set('Error de conexion. Intente de nuevo.');
+      this.error.set('Se perdió la conexión. Tus datos siguen aquí; reintenta para confirmar el mismo pedido.');
     } finally {
       this.submitting.set(false);
     }
