@@ -11,6 +11,7 @@ export * from './lib/onboarding.guard';
 export * from './lib/order.mapper';
 export * from './lib/superadmin.guard';
 export * from './lib/cart.service';
+export * from './lib/checkout-receipt';
 export * from './lib/catalog.facade';
 export * from './lib/notification.service';
 export * from './lib/realtime.service';

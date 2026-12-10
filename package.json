@@ -29,7 +29,8 @@
     "test:orders": "npx vitest run --config libs/features/orders/vite.config.ts",
     "lint": "nx run-many -t lint",
     "graph": "nx graph",
-    "cap:sync": "nx build storefront && npx cap sync"
+    "cap:sync": "nx build storefront && npx cap sync",
+    "test:checkout-receipt": "node tools/browser-checkout-receipt.mjs"
   },
   "private": true,
   "dependencies": {
